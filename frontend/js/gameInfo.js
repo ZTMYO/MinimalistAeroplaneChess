@@ -1,5 +1,9 @@
 import { playerNameManager } from './playerNameManager.js';
 import { gameState } from './gameState.js';
+import { ITEM_BY_ID } from '../../shared/items.mjs';
+
+// 战报里的道具名以注册表为准，别再拿中文字符串硬比
+const itemNameOf = (id) => ITEM_BY_ID[id]?.name || '';
 
 // 同一颗棋子的连续动作：跳子落到自己棋子上接飞棋，再接碰撞奖励。
 // 这些不是「又选了一颗棋子」，战报里要并进同一条。
@@ -177,7 +181,7 @@ class GameInfo {
             isSkipList = true;
         }
 
-        if (type === 'skill_usage' && messageData.data.skillName === '盲盒') {
+        if (type === 'skill_usage' && messageData.data.skillName === itemNameOf('mysteryBox')) {
             isSkipList = true;
         }
 
@@ -235,21 +239,21 @@ class GameInfo {
 
         if (type === 'skill_usage') {
             if (messageData.data.skillName) {
-                if (messageData.data.skillName === '传送门' && messageData.data.moveType !== 'teleport') {
+                if (messageData.data.skillName === itemNameOf('teleport') && messageData.data.moveType !== 'teleport') {
                     // 如果只是激活传送门（未传送），不提示
                     notificationText = '';
-                } else if (messageData.data.skillName === '传送门') {
+                } else if (messageData.data.skillName === itemNameOf('teleport')) {
                     // 别人传送：提示里要带上「前进了多少格」，光说用了道具看不出发生了什么
                     // （战报里那两条各写各的：道具一条、选子带距离一条）
                     notificationText = this.formatTeleportNotification(player, messageData.data);
-                } else if (!isNonLocal && messageData.data.skillName !== '遥控骰子' && messageData.data.skillName !== '多面骰子') {
+                } else if (!isNonLocal && messageData.data.skillName !== itemNameOf('remote-dice') && messageData.data.skillName !== itemNameOf('polyhedral-dice')) {
                     // 其他道具只对非本地玩家提示
                     notificationText = '';
                 }
             }
         } else if (type === 'skill_result') {
             const { skillName, fromPosition, toPosition } = messageData.data;
-            if (skillName === '传送门' && Number.isFinite(fromPosition) && Number.isFinite(toPosition)) {
+            if (skillName === itemNameOf('teleport') && Number.isFinite(fromPosition) && Number.isFinite(toPosition)) {
                 notificationText += this._teleportDistanceSpan(fromPosition, toPosition);
             }
         } else if (type === 'chess_beat' && this._beatEnergyGain(messageData.data) > 0) {
@@ -276,7 +280,7 @@ class GameInfo {
                     const targetSpan = hasTarget ? `<span class="player-text player-${targetPlayer}">${targetName}</span>` : `<span class="action-text">对手</span>`;
                     notificationText = `${playerSpan}<span class="beat-text"> 击败 </span>${targetSpan} ${energySpan}`;
                 } else if (messageData.data.source === 'mysteryBox') {
-                    notificationText = `${playerSpan}<span class="action-text"> 使用了 </span><span class="skill-name-text">[盲盒]</span> ${energySpan}`;
+                    notificationText = `${playerSpan}<span class="action-text"> 使用了 </span><span class="skill-name-text">[${itemNameOf('mysteryBox')}]</span> ${energySpan}`;
                 } else {
                     notificationText = `${playerSpan}<span class="action-text"> 获得 </span>${energySpan}`;
                 }
@@ -299,7 +303,7 @@ class GameInfo {
             return `skill-${player}-${data.skillName}`;
         }
         if (type === 'energy_gain' && data.source === 'mysteryBox') {
-            return `skill-${player}-盲盒`;
+            return `skill-${player}-${itemNameOf('mysteryBox')}`;
         }
         return null;
     }
@@ -464,7 +468,7 @@ class GameInfo {
             case 'launch':
                 return `<span class="move-type-launch">[起飞]</span>`;
             case 'teleport':
-                return `<span class="skill-name-text">[传送门]</span>`;
+                return `<span class="skill-name-text">[${itemNameOf('teleport')}]</span>`;
             case 'jump':
                 return `<span class="move-type-jump">[跳子]</span>`;
             case 'fly':
@@ -562,7 +566,7 @@ class GameInfo {
     formatTeleportNotification(player, data) {
         const playerName = this.getPlayerName(player);
         const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
-        const skillSpan = `<span class="action-text"> 使用了 </span><span class="skill-name-text">[传送门]</span>`;
+        const skillSpan = `<span class="action-text"> 使用了 </span><span class="skill-name-text">[${itemNameOf('teleport')}]</span>`;
 
         return `${playerSpan}${skillSpan}${this._teleportDistanceSpan(data.fromPosition, data.toPosition)}`;
     }
@@ -643,7 +647,7 @@ class GameInfo {
             const targetSpan = hasTarget ? `<span class="player-text player-${targetPlayer}">${targetName}</span>` : `<span class="action-text"> 对手 </span>`;
             actionSpan1 = `<span class="beat-text"> 击败 </span>${targetSpan}<span class="action-text">！获得 </span>`;
         } else if (source === 'mysteryBox') {
-            actionSpan1 = `<span class="action-text"> 使用了 </span><span class="skill-name-text">[盲盒]</span><span class="action-text">，获得 </span>`;
+            actionSpan1 = `<span class="action-text"> 使用了 </span><span class="skill-name-text">[${itemNameOf('mysteryBox')}]</span><span class="action-text">，获得 </span>`;
         }
 
         return `${playerSpan}${actionSpan1}${energySpan}${actionSpan2}`;
@@ -777,7 +781,7 @@ class GameInfo {
     addChessMove(player, chessIndex, moveType = 'move', fromPosition = null, toPosition = null, skipSync = false) {
         const skillLine = this._skillLine;
         if (moveType === 'teleport' && skillLine && skillLine.player === player
-            && skillLine.skillName === '传送门' && skillLine.element.isConnected) {
+            && skillLine.skillName === itemNameOf('teleport') && skillLine.element.isConnected) {
             skillLine.chessIndex = chessIndex;
             this.addMessage({
                 type: 'chess_move',
@@ -920,7 +924,7 @@ class GameInfo {
     // 便捷方法：添加积分获取信息
     addEnergyGain(player, amount, skipSync = false, source = 'mysteryBox', targetPlayer = null, targetChessIndex = null) {
         const skillLine = source === 'mysteryBox' ? this._skillLine : null;
-        const merge = skillLine && skillLine.player === player && skillLine.skillName === '盲盒'
+        const merge = skillLine && skillLine.player === player && skillLine.skillName === itemNameOf('mysteryBox')
             && skillLine.element.isConnected ? skillLine : null;
 
         this.addMessage({

@@ -17,6 +17,7 @@ import {
     toSnapshot,
     makeRng,
     normalizeEnergyCap,
+    normalizeEnabledItems,
     ENGINE_VERSION,
     PLAYERS
 } from '../../shared/engine.mjs';
@@ -75,8 +76,8 @@ class EngineAdapter {
     }
 
     /** 开新局：完全由引擎重建初始状态 */
-    reset({ players = PLAYERS, piecesPerPlayer = 4, happy = false, skillMode = false, startEnergy = 0, maxEnergy = 0, currentPlayer = null } = {}) {
-        this.state = createState({ players, piecesPerPlayer, happy, skillMode, startEnergy, maxEnergy });
+    reset({ players = PLAYERS, piecesPerPlayer = 4, happy = false, skillMode = false, startEnergy = 0, maxEnergy = 0, enabledItems = null, currentPlayer = null } = {}) {
+        this.state = createState({ players, piecesPerPlayer, happy, skillMode, startEnergy, maxEnergy, enabledItems });
         this.defeatCounts = emptyDefeatMatrix(players);
         // 单机也要能回放：一局一颗种子，动作按序留档（和联机的服务端档案同一套口径）
         this.seed = Math.floor(Math.random() * 0xffffffff);
@@ -90,10 +91,10 @@ class EngineAdapter {
     }
 
     /** 读档 / 接管现有棋面：按前端已有位置重建引擎状态 */
-    hydrate({ playerChess, currentPlayer = 1, happy = false, skillMode = false, players = PLAYERS } = {}) {
+    hydrate({ playerChess, currentPlayer = 1, happy = false, skillMode = false, players = PLAYERS, enabledItems = null } = {}) {
         const sample = playerChess && playerChess[players[0]];
         const piecesPerPlayer = sample ? sample.length : 4;
-        this.reset({ players, piecesPerPlayer, happy, skillMode });
+        this.reset({ players, piecesPerPlayer, happy, skillMode, enabledItems });
 
         for (const id of players) {
             const source = playerChess[id] || [];
@@ -128,6 +129,8 @@ class EngineAdapter {
             currentPlayer: snapshot.currentPlayer,
             happy: Boolean(snapshot.happyMode),
             skillMode: Boolean(snapshot.skillMode),
+            // 本局启用的道具集合以服务端为准（老快照没这个字段时按默认全开）
+            enabledItems: snapshot.enabledItems,
             players
         });
 
@@ -135,6 +138,10 @@ class EngineAdapter {
         // 积分上限以权威快照为准：房主可以把上限调到 100~500
         if (snapshot.maxEnergy !== undefined) {
             state.maxEnergy = normalizeEnergyCap(snapshot.maxEnergy);
+        }
+        // 启用道具集合也以快照为准，避免房间中途改配置后两边口径不一样
+        if (snapshot.enabledItems !== undefined) {
+            state.enabledItems = normalizeEnabledItems(snapshot.enabledItems);
         }
         state.phase = snapshot.gamePhase === 'finished' ? 'ended' : (snapshot.gamePhase || 'rolling');
         state.dice = snapshot.diceValue > 0 ? snapshot.diceValue : null;
@@ -282,7 +289,8 @@ class EngineAdapter {
             happy: Boolean(archive.happy),
             skillMode: Boolean(archive.skillMode),
             startEnergy: Number(archive.startEnergy) || 0,
-            maxEnergy: Number(archive.maxEnergy) || 0
+            maxEnergy: Number(archive.maxEnergy) || 0,
+            enabledItems: archive.enabledItems
         });
         this.defeatCounts = emptyDefeatMatrix(archive.colors);
         this.seed = archive.seed;
@@ -350,6 +358,8 @@ class EngineAdapter {
             skillMode: this.state.skillMode ? 1 : 0,
             startEnergy: gameState.getInitialEnergy ? gameState.getInitialEnergy() : 0,
             maxEnergy: this.state.maxEnergy || 0,
+            // 本局启用的道具集合：回放时据此只还原当时开放的道具
+            enabledItems: [...(this.state.enabledItems || [])],
             players: (players || []).map((p) => [p.color, p.nickname, p.isAI ? 1 : 0, p.emoji || '']),
             actionCount: this.actions.length,
             actions: this.actions,
@@ -382,6 +392,10 @@ class EngineAdapter {
         gameState.diceValue = state.dice === null ? 0 : state.dice;
         gameState.consecutiveSixes = state.consecutiveSixes;
         gameState.winner = state.winner;
+        // 启用集合跟着权威状态走：道具面板与结算统计都读它
+        if (typeof gameState.setEnabledItems === 'function') {
+            gameState.setEnabledItems(state.enabledItems);
+        }
 
         for (const id of state.order) {
             const player = state.players[id];

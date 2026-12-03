@@ -8,6 +8,8 @@ import { energyManager } from './energyManager.js';
 import { buildReplayHref, addRecentReplay, clearCurrentLocalGame, currentGameMode } from './replayShare.js';
 import { recordGame, attachReplayId } from './statsStore.js';
 import { decodeArchive } from '../../shared/replayCodec.mjs';
+import { ITEMS_IN_ORDER } from '../../shared/items.mjs';
+import { itemIconSvg } from './itemCatalog.js';
 
 function getDisplayName(player) {
     const cleanName = aiTakeoverManager?.originalNames?.[player];
@@ -947,25 +949,9 @@ class SettlementModal {
         html += '</div>';
 
         // -- 各道具使用次数（转置表格，参考骰子统计表格样式）--
-        // 从DOM中获取道具SVG图标
-        const skillIcons = {};
-        ['remote-dice', 'teleport', 'polyhedral-dice', 'mysteryBox'].forEach(skillId => {
-            const el = document.querySelector(`.skill-item[data-skill="${skillId}"] .skill-icon-container`);
-            if (el) {
-                const svg = el.querySelector('svg');
-                if (svg) {
-                    // 克隆避免影响原始DOM，转成HTML字符串
-                    skillIcons[skillId] = svg.cloneNode(true).outerHTML;
-                }
-            }
-        });
-
-        const skillNames = [
-            { key: 'remoteDice', skillId: 'remote-dice' },
-            { key: 'teleport', skillId: 'teleport' },
-            { key: 'polyhedralDice', skillId: 'polyhedral-dice' },
-            { key: 'mysteryBox', skillId: 'mysteryBox' }
-        ];
+        // 图标与名字都来自注册表，不再去对局页 DOM 抓（回放页根本没有道具面板）
+        const enabledItems = new Set(gameState.getEnabledItems());
+        const skills = ITEMS_IN_ORDER.filter((item) => enabledItems.has(item.id));
 
         html += '<h4 class="chart-title">道具使用统计</h4>';
         html += '<table class="dice-stats-table">';
@@ -981,21 +967,20 @@ class SettlementModal {
 
         // 表体：每行一种道具
         html += '<tbody>';
-        skillNames.forEach(skill => {
+        skills.forEach(item => {
             // 找出该道具使用最多的玩家
             let maxCount = 0;
             const playerCounts = {};
             activePlayers.forEach(player => {
-                const count = (gameState.skillUsage[player]?.[skill.key] || 0);
+                const count = (gameState.skillUsage[player]?.[item.usageKey] || 0);
                 playerCounts[player] = count;
                 if (count > maxCount) maxCount = count;
             });
             const maxCountPlayers = activePlayers.filter(p => playerCounts[p] === maxCount);
             const shouldHighlight = maxCountPlayers.length === 1 && maxCount > 0;
 
-            const iconHtml = skillIcons[skill.skillId] || '';
             html += '<tr>';
-            html += `<td class="dice-cell skill-icon-cell">${iconHtml}</td>`;
+            html += `<td class="dice-cell skill-icon-cell">${itemIconSvg(item.id)}</td>`;
             activePlayers.forEach(player => {
                 const count = playerCounts[player];
                 const highlightClass = shouldHighlight && count === maxCount ? ' highlight' : '';
@@ -1008,12 +993,12 @@ class SettlementModal {
 
         // 合计行
         // 先计算所有玩家的合计，找出最大者
+        const usageKeys = skills.map(item => item.usageKey);
         const playerTotals = {};
         let maxTotal = 0;
         activePlayers.forEach(player => {
             const usage = gameState.skillUsage[player] || {};
-            const total = (usage.remoteDice || 0) + (usage.teleport || 0)
-                + (usage.polyhedralDice || 0) + (usage.mysteryBox || 0);
+            const total = usageKeys.reduce((sum, key) => sum + (usage[key] || 0), 0);
             playerTotals[player] = total;
             if (total > maxTotal) maxTotal = total;
         });

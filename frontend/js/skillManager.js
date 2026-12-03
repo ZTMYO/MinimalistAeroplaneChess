@@ -2,6 +2,8 @@ import { energyManager } from './energyManager.js';
 import { showMessage, dismissMessage } from './messageStack.js';
 import { gameState } from './gameState.js';
 import { ITEM_COSTS } from '../../shared/engine.mjs';
+import { ITEM_BY_ID } from '../../shared/items.mjs';
+import { renderItemPanel } from './itemCatalog.js';
 import { DICE_SYMBOLS } from './utils.js';
 import { engineAdapter } from './engineAdapter.js';
 
@@ -46,13 +48,16 @@ class SkillManager {
         if (!this.skillPanel || !this.skillBtn) {
             return;
         }
+        // 道具卡片由注册表按本局启用集合渲染（HTML 里只留空容器）
+        this.renderPanel();
+
         // 绑定道具按钮点击事件
         this.skillBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             this.togglePanel();
         });
 
-        // 绑定道具项点击事件
+        // 绑定道具项点击事件（面板是后渲染的，用事件委托）
         this.bindSkillItemEvents();
 
         // 点击其他地方关闭面板
@@ -119,15 +124,27 @@ class SkillManager {
 
 
     /**
-     * 绑定道具项点击事件
+     * 按本局启用的道具集合渲染面板卡片；重复调用无副作用。
+     */
+    renderPanel() {
+        const container = document.getElementById('skillPanelContent');
+        if (!container) return [];
+        return renderItemPanel(container, gameState.getEnabledItems());
+    }
+
+    /**
+     * 绑定道具项点击事件。面板由 JS 渲染，事件挂在容器上做委托，
+     * 这样重复渲染、增删道具都不需要重新绑定。
      */
     bindSkillItemEvents() {
-        const skillItems = document.querySelectorAll('.skill-item');
-        skillItems.forEach(item => {
-            item.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.handleSkillClick(item);
-            });
+        const container = document.getElementById('skillPanelContent');
+        if (!container || container.dataset.delegated === 'true') return;
+        container.dataset.delegated = 'true';
+        container.addEventListener('click', (e) => {
+            const item = e.target.closest('.skill-item');
+            if (!item) return;
+            e.stopPropagation();
+            this.handleSkillClick(item);
         });
     }
 
@@ -1175,27 +1192,20 @@ class SkillManager {
     updateSkillAvailability() {
         const currentEnergy = energyManager.getEnergy(this._panelPlayer());
 
-        const skillItems = document.querySelectorAll('.skill-item');
+        const skillItems = document.querySelectorAll('#skillPanelContent .skill-item');
         skillItems.forEach(item => {
             const skillId = item.dataset.skill;
-            const cost = parseInt(item.dataset.cost);
+            const meta = ITEM_BY_ID[skillId];
+            // 价目与使用门槛都以注册表为准，HTML 上的 data-cost 只是展示用
+            const cost = meta ? meta.cost : priceOf(skillId);
+            const maxEnergyToUse = meta ? meta.maxEnergyToUse : undefined;
 
-            // 盲盒道具的特殊逻辑：积分>=40时禁用，<40且>=cost时可用
-            if (skillId === 'mysteryBox') {
-                if (currentEnergy >= 40) {
-                    item.classList.add('disabled');
-                } else if (currentEnergy >= cost) {
-                    item.classList.remove('disabled');
-                } else {
-                    item.classList.add('disabled');
-                }
+            // 有使用上限的道具（盲盒）：积分到顶后不能再买
+            const overLimit = maxEnergyToUse !== undefined && currentEnergy >= maxEnergyToUse;
+            if (!overLimit && currentEnergy >= cost) {
+                item.classList.remove('disabled');
             } else {
-                // 其他道具：积分>=cost时可用
-                if (currentEnergy >= cost) {
-                    item.classList.remove('disabled');
-                } else {
-                    item.classList.add('disabled');
-                }
+                item.classList.add('disabled');
             }
         });
     }

@@ -4198,12 +4198,17 @@ class MultiplayerManager {
         console.log('[配置] 欢乐模式:', happyModeEnabled, '(isHost:', this.isHost, ')');
 
         // 设置正确的gameConfig，确保按钮显示正确
+        const roomSettings = this.currentRoom?.settings || {};
         const gameConfig = {
             mode: 'online_multiplayer',
             playerCount: allPlayers.length,
             pieceCount: gameData.pieceCount || 4,
             skillMode: skillModeEnabled,
-            happyMode: happyModeEnabled
+            happyMode: happyModeEnabled,
+            // 房主可配的起手积分 / 积分上限 / 启用道具集合；缺省按默认走
+            initialEnergy: Number(gameData.initialEnergy ?? roomSettings.initialEnergy) || 0,
+            maxEnergy: Number(gameData.maxEnergy ?? roomSettings.maxEnergy) || 100,
+            enabledItems: gameData.enabledItems || roomSettings.enabledItems || null
         };
 
         console.log('[配置] 最终保存的gameConfig:', gameConfig);

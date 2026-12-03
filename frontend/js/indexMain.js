@@ -4,6 +4,7 @@ import { MultiplayerManager } from './multiplayerManager.js';
 import { nicknameGenerator } from './nicknameGenerator.js';
 import { audioManager } from './audioManager.js';
 import { resetTitlesViews } from './titlesGallery.js';
+import { ITEM_BY_ID } from '../../shared/items.mjs';
 import './theme.js';
 window.audioManager = audioManager;
 
@@ -56,11 +57,12 @@ class GameTipsCarousel {
             "使对手损失的进度越多，获得的积分越多",
             "只能在回合开始前使用道具",
             "游戏音效太吵了？可以随时关闭音效",
-            "盲盒（15积分）：积分不足时的应急补给",
-            "传送门（40积分）：随机传送到一个空位置",
-            "多面骰子（50积分）：随机投掷1-12点数",
-            "遥控骰子（70积分）：自由选择1-6任意点数",
-            "只能在积分低于40时使用盲盒",
+            // 道具名与价目以注册表为准，调价或改名后这里的提示不会过期
+            `${ITEM_BY_ID.mysteryBox.name}（${ITEM_BY_ID.mysteryBox.cost}积分）：积分不足时的应急补给`,
+            `${ITEM_BY_ID.teleport.name}（${ITEM_BY_ID.teleport.cost}积分）：随机传送到一个空位置`,
+            `${ITEM_BY_ID['polyhedral-dice'].name}（${ITEM_BY_ID['polyhedral-dice'].cost}积分）：随机投掷1-12点数`,
+            `${ITEM_BY_ID['remote-dice'].name}（${ITEM_BY_ID['remote-dice'].cost}积分）：自由选择1-6任意点数`,
+            `只能在积分低于${ITEM_BY_ID.mysteryBox.maxEnergyToUse}时使用${ITEM_BY_ID.mysteryBox.name}`,
             "传送门传送到远距离位置的概率更低",
             "传送门可能会使你倒退，但或许能让你转守为攻",
             "遥控骰子投掷的6点无法获得连投奖励",
@@ -233,6 +235,8 @@ class PlayerSetup {
             pieceCount: first && first.chesses ? first.chesses.length : 4,
             skillMode: Boolean(state.skillMode),
             happyMode: Boolean(state.happy),
+            maxEnergy: Number(state.maxEnergy) || 100,
+            enabledItems: Array.isArray(state.enabledItems) ? state.enabledItems : null,
             players: colors.map((color) => ({ playerNumber: color, nickname: '' }))
         }));
         window.location.href = '/game';

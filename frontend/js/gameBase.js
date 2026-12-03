@@ -298,6 +298,7 @@ export class FlyingChessGameBase {
                     skillMode: gameState.isSkillModeEnabled(),
                     startEnergy: gameState.getInitialEnergy(),
                     maxEnergy: gameState.getMaxEnergy(),
+                    enabledItems: gameState.getEnabledItems(),
                     currentPlayer: gameState.getCurrentPlayer()
                 });
                 gameState.engineDriven = true;

@@ -5,6 +5,8 @@
  * 输入 (state, playerId, action) → 输出 (state, events)，不产生任何副作用。
  */
 
+import { ITEMS, DEFAULT_ENABLED_ITEMS, normalizeEnabledItems, isItemEnabled } from './items.mjs';
+
 export const BASE = -1;
 export const LAUNCH = 0;
 export const RING_LEN = 52;
@@ -49,13 +51,11 @@ export function normalizeEnergyCap(value) {
     return Math.max(ENERGY_CAP_MIN, Math.min(ENERGY_CAP_MAX, Math.round(num)));
 }
 
-// 道具价目表（唯一一份，AI 决策与界面提示都读它）
-export const ITEM_COSTS = {
-    'remote-dice': 70,
-    'polyhedral-dice': 50,
-    teleport: 40,
-    mysteryBox: 15,
-};
+// 道具价目表由注册表派生（保持导出名不变，AI 决策与界面提示都读它）
+export const ITEM_COSTS = Object.fromEntries(ITEMS.map((item) => [item.id, item.cost]));
+
+// 注册表随引擎一起透出，调用方不用再多引一个模块
+export { ITEMS, DEFAULT_ENABLED_ITEMS, normalizeEnabledItems, isItemEnabled };
 
 const PIECE_COUNT_MULTIPLIERS = { 2: 1.35, 3: 1.15, 4: 1.0 };
 
@@ -120,7 +120,15 @@ export function nextJumpRel(rel) {
     return isJumpRel(rel) ? rel + JUMP_STEP : null;
 }
 
-export function createState({ players = PLAYERS, piecesPerPlayer = PIECES_PER_PLAYER, happy = false, skillMode = false, startEnergy = 0, maxEnergy = ENERGY_MAX } = {}) {
+export function createState({
+    players = PLAYERS,
+    piecesPerPlayer = PIECES_PER_PLAYER,
+    happy = false,
+    skillMode = false,
+    startEnergy = 0,
+    maxEnergy = ENERGY_MAX,
+    enabledItems = DEFAULT_ENABLED_ITEMS,
+} = {}) {
     const energyCap = normalizeEnergyCap(maxEnergy);
     const state = {
         order: [...players],
@@ -139,6 +147,8 @@ export function createState({ players = PLAYERS, piecesPerPlayer = PIECES_PER_PL
         skillMode,
         // 本局积分上限（道具模式可配置）：前后端与回放都按它夹紧
         maxEnergy: energyCap,
+        // 本局启用的道具集合（默认全开）：引擎只接受集合内的道具
+        enabledItems: normalizeEnabledItems(enabledItems),
         players: {},
         energy: {},
     };
@@ -642,6 +652,8 @@ function chargeItem(state, player, item) {
     const cost = ITEM_COSTS[item];
     if (!state.skillMode) throw new Error('本局未开启道具模式');
     if (cost === undefined) throw new Error(`未知道具 ${item}`);
+    // 房间可以只开放部分道具：集合外的道具即使价目表里有也不能买
+    if (!isItemEnabled(state, item)) throw new Error(`本局未启用道具 ${item}`);
     if ((state.energy[player] || 0) < cost) throw new Error(`积分不足：${item} 需要 ${cost}`);
     // 盲盒是落后方的翻盘手段，积分够高时禁止再摇
     if (item === 'mysteryBox' && (state.energy[player] || 0) >= MYSTERY_BOX_MAX) {
@@ -947,6 +959,9 @@ export function toSnapshot(state, { gameSessionId = null, seq = 0, events = [], 
         happyMode: state.happy,
         skillMode: state.skillMode,
         maxEnergy: state.maxEnergy || ENERGY_MAX,
+        enabledItems: Array.isArray(state.enabledItems) && state.enabledItems.length
+            ? [...state.enabledItems]
+            : [...DEFAULT_ENABLED_ITEMS],
         energy,
         playerChess,
         defeats,

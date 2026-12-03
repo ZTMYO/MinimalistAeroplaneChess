@@ -10,6 +10,7 @@ import { energyManager } from './energyManager.js';
 import { titleManager } from './titleManager.js';
 import { DICE_SYMBOLS } from './utils.js';
 import { RUNWAY_BASE, CROSS_BASE } from '../../shared/engine.mjs';
+import { ITEMS } from '../../shared/items.mjs';
 
 const STEP_DELAY = 190;
 const FINISH_DELAY = 500;
@@ -83,10 +84,9 @@ function setAnnounceSilent(silent) {
     announceSilent = Boolean(silent);
 }
 
-// 道具 id → 战报名与统计键；道具使用记录统一从权威事件流生成，
-// 面板各自上报的消息不在事件流里，刷新后整段记录都会丢
-const ITEM_SKILL_NAMES = { 'remote-dice': '遥控骰子', 'polyhedral-dice': '多面骰子', teleport: '传送门', mysteryBox: '盲盒' };
-const ITEM_USAGE_KEYS = { 'remote-dice': 'remoteDice', 'polyhedral-dice': 'polyhedralDice', teleport: 'teleport', mysteryBox: 'mysteryBox' };
+// 道具 id → 战报名与统计键；两者都由注册表声明（新增道具不用再改这里）
+const ITEM_SKILL_NAMES = Object.fromEntries(ITEMS.map((item) => [item.id, item.name]));
+const ITEM_USAGE_KEYS = Object.fromEntries(ITEMS.map((item) => [item.id, item.usageKey]));
 
 function piece(player, chessIndex) {
     return gameState.playerChess[player][chessIndex];

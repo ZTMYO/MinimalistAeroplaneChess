@@ -93,6 +93,9 @@ function writeGameConfig(archive) {
         pieceCount: archive.pieceCount || 4,
         skillMode: Boolean(archive.skillMode),
         happyMode: Boolean(archive.happy),
+        initialEnergy: Number(archive.startEnergy) || 0,
+        maxEnergy: Number(archive.maxEnergy) || 100,
+        enabledItems: Array.isArray(archive.enabledItems) ? archive.enabledItems : null,
         players: (archive.players || []).map((player) => ({
             playerNumber: player.color,
             nickname: player.nickname,
@@ -415,7 +418,8 @@ class ReplayGame extends FlyingChessGameBase {
                     colors: view.archive.colors,
                     pieceCount: view.archive.pieceCount || 4,
                     happy: Boolean(view.archive.happy),
-                    skillMode: Boolean(view.archive.skillMode)
+                    skillMode: Boolean(view.archive.skillMode),
+                    enabledItems: view.archive.enabledItems
                 }
                 : { colors: [1, 2, 3, 4], pieceCount: 4, happy: false, skillMode: false };
 
@@ -423,6 +427,7 @@ class ReplayGame extends FlyingChessGameBase {
 
             // 按配置开一局（等价于本地多人开局），先把棋盘和头像摆到位
             gameState.resetGameState();
+            gameState.setEnabledItems(config.enabledItems);
             gameState.happyMode = config.happy;
             gameState.initializePlayerChess(config.pieceCount);
             activePlayerManager.setActivePlayers(config.colors);
@@ -443,7 +448,10 @@ class ReplayGame extends FlyingChessGameBase {
                     players: config.colors,
                     piecesPerPlayer: config.pieceCount,
                     happy: config.happy,
-                    skillMode: config.skillMode
+                    skillMode: config.skillMode,
+                    startEnergy: Number(view.archive.startEnergy) || 0,
+                    maxEnergy: Number(view.archive.maxEnergy) || 0,
+                    enabledItems: config.enabledItems
                 });
                 gameState.engineDriven = true;
                 engineAdapter.restoreReplay(view.archive);
@@ -458,6 +466,8 @@ class ReplayGame extends FlyingChessGameBase {
             eventHandler.setGameInstance(this);
             uiUpdater.updateUI();
             uiUpdater.rotateBoard?.(0);
+            // 回放页不会走 skillManager.init，道具面板卡片在这里按档案的启用集合渲染
+            this.skillManager?.renderPanel?.();
             // 已经躺在本地（导入的 / 最近对局）就没什么可下载的，这个按钮不摆出来
             if (dom.download) {
                 const stored = view.source && (view.source.type === 'imported' || view.source.type === 'recent');

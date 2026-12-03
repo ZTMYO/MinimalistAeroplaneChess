@@ -3,6 +3,7 @@
  * 走法评分读引擎 preview 的事件流（击败、跳子、飞棋、终点、碰撞都在里面）。
  */
 import { ITEM_COSTS, BASE, TRACK_END, cellOf, chessProgress, movableChess, preview, teleportSpots } from './engine.mjs';
+import { isItemEnabled } from './items.mjs';
 
 const SCORE = {
     winNow: 2000,       // 这一步直接赢
@@ -133,18 +134,19 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
     const energy = state.energy[player] || 0;
 
     // 道具：只有困难难度才买，优先级与旧前端一致（遥控 → 传送门 → 盲盒 → 多面骰）
+    // 只在本局启用的集合里挑；房间没开放的道具买了也会被引擎拒
     if (hard && state.phase === 'rolling' && state.skillMode && !state.pendingItem) {
         const threat = bestDiceValue(state, player);
-        if (threat && threat.score >= SCORE.beat && energy >= ITEM_COSTS['remote-dice']) {
+        if (threat && threat.score >= SCORE.beat && energy >= ITEM_COSTS['remote-dice'] && isItemEnabled(state, 'remote-dice')) {
             return { type: 'item', item: 'remote-dice' };
         }
-        if (isBehind(state, player) && hasChessOnTrack(state, player) && energy >= ITEM_COSTS.teleport && teleportPick(state, player)) {
+        if (isBehind(state, player) && hasChessOnTrack(state, player) && energy >= ITEM_COSTS.teleport && teleportPick(state, player) && isItemEnabled(state, 'teleport')) {
             return { type: 'item', item: 'teleport' };
         }
-        if (isFarBehind(state, player) && energy >= ITEM_COSTS.mysteryBox && energy < ITEM_COSTS.teleport) {
+        if (isFarBehind(state, player) && energy >= ITEM_COSTS.mysteryBox && energy < ITEM_COSTS.teleport && isItemEnabled(state, 'mysteryBox')) {
             return { type: 'item', item: 'mysteryBox' };
         }
-        if (isBehind(state, player) && hasChessOnTrack(state, player) && energy >= ITEM_COSTS['polyhedral-dice']) {
+        if (isBehind(state, player) && hasChessOnTrack(state, player) && energy >= ITEM_COSTS['polyhedral-dice'] && isItemEnabled(state, 'polyhedral-dice')) {
             return { type: 'roll', item: 'polyhedral-dice' };
         }
     }

@@ -243,6 +243,8 @@ async function startAuthoritySession(gameSession) {
     startEnergy: Number(gameSession.initialEnergy || process.env.START_ENERGY) || 0,
     // 积分上限：房主可配（100~500），未配置时交给引擎默认值
     maxEnergy: Number(gameSession.maxEnergy) || 0,
+    // 本局启用的道具集合：null 表示未配置（引擎按默认全开）
+    enabledItems: gameSession.enabledItems,
     // 回放用：这颗种子定死整局的随机，动作流跟着一起留档
     seed: crypto.randomInt(0, 0xffffffff),
     players
@@ -2244,7 +2246,8 @@ function handleStartGame(ws, playerId, message) {
     room.settings.skillMode,
     room.settings.happyMode,
     room.settings.initialEnergy,
-    room.settings.maxEnergy
+    room.settings.maxEnergy,
+    room.settings.enabledItems
   );
 
   // 继承房间内的观战者
@@ -2289,6 +2292,7 @@ function handleStartGame(ws, playerId, message) {
     pieceCount: room.settings.pieceCount,
     skillMode: room.settings.skillMode || false,
     happyMode: room.settings.happyMode || false,
+    enabledItems: room.settings.enabledItems || null,
     room: room.toJSON()
   });
 
@@ -3556,6 +3560,9 @@ function cleanupOrphanedResources() {
 
 // -------------------------- 静态文件服务 --------------------------
 app.use(express.static(path.resolve(__dirname, '../frontend')));
+// Vite 的 public 目录在开发时会被挂到站点根路径（/audio、/favicon.svg），
+// 这里补一份同样的映射，避免直接从后端端口访问时这些资源 404
+app.use(express.static(path.resolve(__dirname, '../frontend/public')));
 app.use('/shared', express.static(path.resolve(__dirname, '../shared')));
 
 // -------------------------- 定时清理任务 --------------------------

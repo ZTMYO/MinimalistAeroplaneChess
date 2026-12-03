@@ -929,7 +929,12 @@ class MultiplayerGameManager {
                 config.skillMode = true;
                 config.pieceCount = titleConfig.pieceCount;
                 config.happyMode = titleConfig.happyMode;
+                // 积分上限与启用道具集合同样按房间设置落盘，刷新后本地读取口径一致
+                config.initialEnergy = Number(roomSettings.initialEnergy) || 0;
+                config.maxEnergy = Number(roomSettings.maxEnergy) || 100;
+                config.enabledItems = roomSettings.enabledItems || null;
                 sessionStorage.setItem('gameConfig', JSON.stringify(config));
+                gameState.setEnabledItems(roomSettings.enabledItems);
 
                 // 重新初始化积分系统和道具管理器
                 if (window.energyManager) {
@@ -937,6 +942,9 @@ class MultiplayerGameManager {
                 }
                 if (window.skillManager) {
                     window.skillManager.init();
+                    // 观战页的 init 会直接返回（不参与出手），面板卡片得单独补渲染一次；
+                    // 对战页重复渲染同一份内容，无副作用
+                    window.skillManager.renderPanel?.();
                 }
                 if (this.gameInstance && this.gameInstance.energyDisplay) {
                     this.gameInstance.energyDisplay.init();

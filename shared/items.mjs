@@ -1,0 +1,94 @@
+/**
+ * 道具元数据注册表（前后端共用，唯一一份）。
+ *
+ * 这里只放「规则与展示都用得到」的静态信息：id、名字、价格、统计键、回放编码号位。
+ * 具体效果仍由 engine.mjs 按 id 实现；图标这类纯前端资源放在 frontend/js/itemCatalog.js。
+ *
+ * 新增道具时：
+ *   1) 在 ITEMS 末尾追加一条，code 只能用未占用的号位（旧档案按号位解码，不能挪动已有的）；
+ *   2) 引擎的 chargeItem / activateItem / apply 分支补上效果；
+ *   3) 前端 itemCatalog.js 补图标与规则文案。
+ */
+
+export const ITEMS = [
+    {
+        id: 'mysteryBox',
+        name: '盲盒',
+        cost: 15,
+        usageKey: 'mysteryBox',
+        // 回放动作里的号位：1 remote-dice / 2 polyhedral-dice / 3 teleport / 4 mysteryBox
+        code: 4,
+        order: 0,
+        desc: ['积分<40时可用', '获得最多40积分'],
+        // 积分达到该值时不可再使用（盲盒是落后方的补给，禁止满积分续摇）
+        maxEnergyToUse: 40,
+    },
+    {
+        id: 'teleport',
+        name: '传送门',
+        cost: 40,
+        usageKey: 'teleport',
+        code: 3,
+        order: 1,
+        desc: ['传送指定棋子到随机位置'],
+    },
+    {
+        id: 'polyhedral-dice',
+        name: '多面骰子',
+        cost: 50,
+        usageKey: 'polyhedralDice',
+        code: 2,
+        order: 2,
+        desc: ['投掷1-12的随机点数'],
+    },
+    {
+        id: 'remote-dice',
+        name: '遥控骰子',
+        cost: 70,
+        usageKey: 'remoteDice',
+        code: 1,
+        order: 3,
+        desc: ['选择指定的骰子点数'],
+    },
+];
+
+// 面板与规则里的展示顺序：按 order 排，别依赖数组字面量顺序
+export const ITEMS_IN_ORDER = [...ITEMS].sort((a, b) => a.order - b.order);
+
+export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((item) => [item.id, item]));
+
+export const ITEM_IDS = ITEMS_IN_ORDER.map((item) => item.id);
+
+/** 未配置时默认全部启用：与当前「4 个道具全开」的玩法保持一致 */
+export const DEFAULT_ENABLED_ITEMS = ITEM_IDS.slice();
+
+/**
+ * 归一化「本局启用的道具集合」：
+ * 允许传数组或逗号分隔字符串；丢掉未知 id 与重复项；
+ * 空集合（含非法输入）回落到默认全开——道具模式不允许没有任何道具可用。
+ */
+export function normalizeEnabledItems(value) {
+    if (value === null || value === undefined || value === '') return DEFAULT_ENABLED_ITEMS.slice();
+    const list = Array.isArray(value)
+        ? value
+        : (typeof value === 'string' ? value.split(',') : null);
+    if (!list) return DEFAULT_ENABLED_ITEMS.slice();
+
+    const seen = new Set();
+    const out = [];
+    for (const raw of list) {
+        const id = String(raw == null ? '' : raw).trim();
+        if (!ITEM_BY_ID[id] || seen.has(id)) continue;
+        seen.add(id);
+        out.push(id);
+    }
+    return out.length ? out : DEFAULT_ENABLED_ITEMS.slice();
+}
+
+/** 某道具在本局状态里是否启用（状态缺字段时按默认全开处理） */
+export function isItemEnabled(state, itemId) {
+    const list = state && Array.isArray(state.enabledItems) && state.enabledItems.length
+        ? state.enabledItems
+        : DEFAULT_ENABLED_ITEMS;
+    return list.includes(itemId);
+}

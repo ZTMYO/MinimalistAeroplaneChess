@@ -59,7 +59,7 @@ class Player {
 }
 
 class GameSession {
-  constructor(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0, maxEnergy = 0) {
+  constructor(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0, maxEnergy = 0, enabledItems = null) {
     this.gameSessionId = gameSessionId;
     // AI玩家不需要连接状态，只有真实玩家才设置为isConnected: true
     this.players = new Map(players.map(p => [p.id, { ...p, isConnected: p.isAI ? false : true, ws: null }]));
@@ -74,6 +74,8 @@ class GameSession {
     this.initialEnergy = initialEnergy;
     // 道具模式的积分上限（房主在房间里选的 100~500），0 表示用引擎默认值
     this.maxEnergy = maxEnergy;
+    // 本局启用的道具集合；null 表示未配置（引擎按默认全开处理）
+    this.enabledItems = Array.isArray(enabledItems) && enabledItems.length ? [...enabledItems] : null;
     this.audioLoadedPlayers = new Set();
     this.aiTakeoverPlayers = new Set();
     this.spectators = new Set();
@@ -192,7 +194,7 @@ class Room {
     this.gameState = 'waiting';
     this.gameSessionId = null;
     this.postGameHostId = null;
-    this.settings = { pieceCount: 4, aiPlayers: [], skillMode: false, happyMode: false, initialEnergy: 0, maxEnergy: 100 };
+    this.settings = { pieceCount: 4, aiPlayers: [], skillMode: false, happyMode: false, initialEnergy: 0, maxEnergy: 100, enabledItems: null };
     this.spectators = new Set();
     // 观战者没有 Player 对象，聊天需要显示昵称，进房时单独留档
     this.spectatorNames = new Map();
@@ -320,7 +322,19 @@ class Room {
 
   updateSettings(settings) {
     console.log('[房间配置] 更新设置:', { 旧设置: this.settings, 新设置: settings, 房间号: this.code });
-    this.settings = { ...this.settings, ...settings };
+    const next = { ...this.settings, ...(settings || {}) };
+    // 启用道具集合：只做形状收口（去重、截断），具体白名单与空集合回落由引擎负责，
+    // 免得房间层再维护一份道具清单、新旧道具对不上
+    if (Object.prototype.hasOwnProperty.call(settings || {}, 'enabledItems')) {
+      const raw = settings.enabledItems;
+      if (Array.isArray(raw)) {
+        const unique = [...new Set(raw.map((id) => String(id == null ? '' : id).trim()).filter(Boolean))];
+        next.enabledItems = unique.length ? unique : null;
+      } else {
+        next.enabledItems = null;
+      }
+    }
+    this.settings = next;
     console.log('[房间配置] 更新后的设置:', this.settings);
   }
 
@@ -589,9 +603,9 @@ class RoomManager {
     return roomCode ? this.rooms.get(roomCode) : null;
   }
 
-  createGameSession(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0, maxEnergy = 0) {
+  createGameSession(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0, maxEnergy = 0, enabledItems = null) {
     console.log(`创建游戏会话: ${gameSessionId}, 玩家数: ${players.length}, 棋子数: ${pieceCount}, 欢乐模式: ${happyMode}`);
-    const gameSession = new GameSession(gameSessionId, players, pieceCount, roomCode, hostId, skillMode, happyMode, initialEnergy, maxEnergy);
+    const gameSession = new GameSession(gameSessionId, players, pieceCount, roomCode, hostId, skillMode, happyMode, initialEnergy, maxEnergy, enabledItems);
     this.gameSessions.set(gameSessionId, gameSession);
     players.forEach(player => {
       if (!player.isAI) {

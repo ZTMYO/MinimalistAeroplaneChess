@@ -1,4 +1,14 @@
 import { activePlayerManager } from './activePlayerManager.js';
+import { ITEMS, normalizeEnabledItems } from '../../shared/items.mjs';
+
+/** 结算用的道具使用统计：按键位由注册表声明，新增道具不用再改这里 */
+function createSkillUsage() {
+    const usage = {};
+    for (let player = 1; player <= 4; player++) {
+        usage[player] = Object.fromEntries(ITEMS.map((item) => [item.usageKey, 0]));
+    }
+    return usage;
+}
 
 class GameState {
     constructor() {
@@ -147,12 +157,7 @@ class GameState {
 
         // 道具统计数据（用于结算面板显示）
         this.totalEnergyGained = { 1: 0, 2: 0, 3: 0, 4: 0 };   // 累计获取的有效积分（扣除溢出）
-        this.skillUsage = {                                       // 各道具使用次数明细
-            1: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 },
-            2: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 },
-            3: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 },
-            4: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 }
-        };
+        this.skillUsage = createSkillUsage();                     // 各道具使用次数明细
     }
 
     // 初始化玩家棋子状态
@@ -391,12 +396,7 @@ class GameState {
 
         // 重置道具统计数据
         this.totalEnergyGained = { 1: 0, 2: 0, 3: 0, 4: 0 };
-        this.skillUsage = {
-            1: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 },
-            2: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 },
-            3: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 },
-            4: { remoteDice: 0, teleport: 0, polyhedralDice: 0, mysteryBox: 0 }
-        };
+        this.skillUsage = createSkillUsage();
     }
 
 
@@ -886,6 +886,28 @@ class GameState {
             }
         }
         return this._maxEnergy;
+    }
+
+    /**
+     * 本局启用的道具集合（开局配置里可选，缺省按默认全开）。
+     * 联机以服务端下发的 gameConfig / 快照为准，本地模式读 sessionStorage。
+     */
+    getEnabledItems() {
+        if (this._enabledItems === undefined) {
+            try {
+                const raw = sessionStorage.getItem('gameConfig');
+                this._enabledItems = normalizeEnabledItems(raw ? JSON.parse(raw).enabledItems : null);
+            } catch (error) {
+                this._enabledItems = normalizeEnabledItems(null);
+            }
+        }
+        return this._enabledItems;
+    }
+
+    /** 外部（服务端快照 / 回放档案）已经给出启用集合时，覆盖缓存 */
+    setEnabledItems(enabledItems) {
+        this._enabledItems = normalizeEnabledItems(enabledItems);
+        return this._enabledItems;
     }
 
 

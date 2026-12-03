@@ -2,14 +2,21 @@
  * 回放档案的紧凑编解码（前端与后端共用）：动作压成 [玩家, 动作码, 参数…]，
  * 例如 [1, 1, 2] 就是「玩家1 移动第3颗棋子」；不认识的动作用 9 号兜底原样带上。
  */
+import { ITEMS, normalizeEnabledItems } from './items.mjs';
+
 export const REPLAY_FORMAT = 1;
 
 const ACTION_CODES = { roll: 0, move: 1, item: 2, skip: 3, teleport: 4 };
 const ACTION_NAMES = ['roll', 'move', 'item', 'skip', 'teleport'];
 const RAW_CODE = 9;
 
-const ITEM_CODES = { 'remote-dice': 1, 'polyhedral-dice': 2, teleport: 3, mysteryBox: 4 };
-const ITEM_NAMES = [null, 'remote-dice', 'polyhedral-dice', 'teleport', 'mysteryBox'];
+// 号位由注册表声明：既有 1~4 不能挪动，新道具只能往后追加
+const ITEM_CODES = Object.fromEntries(ITEMS.map((item) => [item.id, item.code]));
+const ITEM_NAMES = (() => {
+    const names = [null];
+    for (const item of ITEMS) names[item.code] = item.id;
+    return names;
+})();
 const REASON_CODES = { mysteryBox: 1 };
 const REASON_NAMES = [null, 'mysteryBox'];
 
@@ -56,7 +63,8 @@ export function decodeReplayAction(tuple = []) {
         case 'teleport':
             return { type: 'teleport', chessIndex: a };
         case 'item':
-            return { type: 'item', item: ITEM_NAMES[a] || null };
+            // 未知号位返回 null，由调用方当作「这一手读不出来」跳过；绝不能降级成取消道具
+            return ITEM_NAMES[a] ? { type: 'item', item: ITEM_NAMES[a] } : null;
         case 'skip': {
             const action = { type: 'skip' };
             if (REASON_NAMES[a]) action.reason = REASON_NAMES[a];
@@ -90,6 +98,8 @@ export function encodeArchive(archive) {
         skillMode: archive.skillMode ? 1 : 0,
         startEnergy: archive.startEnergy || 0,
         maxEnergy: archive.maxEnergy || 0,
+        // 本局启用的道具集合；老档案没这个字段时按默认全开
+        enabledItems: normalizeEnabledItems(archive.enabledItems),
         players: (archive.players || []).map((player) => [player.color, player.nickname, player.isAI ? 1 : 0, player.emoji || '']),
         finished: archive.finished ? 1 : 0,
         winner: archive.winner || 0,
@@ -112,6 +122,8 @@ export function decodeArchive(packed) {
         skillMode: Boolean(packed.skillMode),
         startEnergy: packed.startEnergy || 0,
         maxEnergy: packed.maxEnergy || 0,
+        // 旧档案没有该字段：normalize 会补成默认全开
+        enabledItems: normalizeEnabledItems(packed.enabledItems),
         players: (packed.players || []).map((player) => ({
             color: player[0],
             nickname: player[1],
