@@ -893,7 +893,7 @@ function applyDebug(state, playerId, action, events, rng) {
 }
 
 /** 无人机沿主环前进本回合的点数，并结算落点 */
-function resolveDroneMove(state, playerId, events) {
+function resolveDroneMove(state, playerId, events, auto = false) {
     const from = state.drone.cell;
     const path = [];
     let cell = from;
@@ -902,7 +902,7 @@ function resolveDroneMove(state, playerId, events) {
         path.push(cell);
     }
     state.drone.cell = cell;
-    events.push({ type: 'drone_walk', player: playerId, from, to: cell, path, dice: state.dice });
+    events.push({ type: 'drone_walk', player: playerId, from, to: cell, path, dice: state.dice, auto });
 
     // 中立无人机落地时把所有棋子都算被撞：自己的棋子也一样，只是不给积分
     const isRemoteDice = state.diceItem === 'remote-dice';
@@ -978,7 +978,7 @@ function resolveDroneMove(state, playerId, events) {
         state.players[playerId].defeats += 1;
         const eachReward = isRemoteDice ? 0 : beatReward(state, victim.pos);
         const gain = isRemoteDice ? 0 : grantEnergy(state, playerId, eachReward);
-        events.push({ type: 'beat', player: playerId, targetPlayer: victim.player, chess: victim.index, cell, itemRoll: state.diceItem, reward: eachReward, energy: gain, drone: true });
+        events.push({ type: 'beat', player: playerId, targetPlayer: victim.player, chess: victim.index, cell, itemRoll: state.diceItem, reward: eachReward, energy: gain });
     }
 }
 
@@ -1037,7 +1037,7 @@ export function apply(state, playerId, action, rng = Math.random) {
         if (movableChess(next, playerId, value).length === 0) {
             if (next.drone) {
                 // 自己一颗子都动不了时直接替他操控无人机，别让玩家干等
-                resolveDroneMove(next, playerId, events);
+                resolveDroneMove(next, playerId, events, true);
                 if (next.dice === 6 && !next.diceItem) {
                     next.dice = null;
                     next.phase = 'rolling';

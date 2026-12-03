@@ -151,7 +151,7 @@ async function playWalk(event) {
     // 统计先记：静默重建也要有，否则刷新或回放时这些称号会缺
     if (bounced) {
         if (bounceSteps) gameState.recordBounceSteps(player, bounceSteps);
-        if (bouncedByBlocker) gameState.recordBlock(blocker);
+        if (bouncedByBlocker && bounceReason === 'stack') gameState.recordBlock(blocker);
         if (bounceReason === 'shield' && Number.isInteger(blocker)) gameState.recordShieldBlock(blocker);
     }
     if (silentReplay) {
@@ -224,7 +224,15 @@ function grantBeatEnergy(event, { animate = true } = {}) {
         energyManager.addEnergy(player, energy, 'kill', targetPlayer, chess, 0, true);
     } else {
         energyManager.addEnergyLine(player, energy, 'kill', targetPlayer, chess);
+        recordEnergyGainStat(player, energy);
     }
+}
+
+/** 静默回放没有走 addEnergy，积分获取总量在这里补记，保证回放结算与实时一致 */
+function recordEnergyGainStat(player, amount) {
+    const gained = Number(amount) || 0;
+    if (!gained || !gameState.totalEnergyGained) return;
+    gameState.totalEnergyGained[player] = (gameState.totalEnergyGained[player] || 0) + gained;
 }
 
 /** 欢乐模式的碰撞：不送人回家，报一行碰撞奖励 + 按敌方棋子数给积分，随后由事件流继续播奖励步数 */
@@ -238,7 +246,10 @@ async function playCollisionBonus(event) {
     moveCollisions.set(player, (moveCollisions.get(player) || 0) + collided);
     if (silentReplay) {
         gameInfo.addCollisionBonus(player, targetPlayer, true, shown, steps || 0, energy || 0);
-        if (energy) energyManager.addEnergyLine(player, energy, 'happy_bonus', targetPlayer, targets);
+        if (energy) {
+            energyManager.addEnergyLine(player, energy, 'happy_bonus', targetPlayer, targets);
+            recordEnergyGainStat(player, energy);
+        }
         return;
     }
 
@@ -262,18 +273,6 @@ async function playBeat(event) {
     gameState.recordFirstBeater(player);
     if (isRunwayCell(event.cell)) gameState.recordRunwayKill(player);
     moveBeats.set(player, (moveBeats.get(player) || 0) + 1);
-
-    // 无人机撞回的棋子：战报用无人机专用的一条，积分并入这一行
-    if (event.drone) {
-        const energy = beatDisplayEnergy(event);
-        gameInfo.addDroneHit(player, targetPlayer, energy, true, silentReplay);
-        if (silentReplay) return;
-        audioManager.playBeatSound();
-        window.gameInstance?.multiplayerGameManager?.cacheDefeatedChessPosition(targetPlayer, chess);
-        if (energy) energyManager.addEnergy(player, energy, 'kill', targetPlayer, chess, 0, true, true);
-        animation.moveChessToStart(targetPlayer, chess, null, true);
-        return;
-    }
 
     if (silentReplay) {
         gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event));
@@ -305,7 +304,10 @@ async function playCollide(event) {
     gameInfo.addStackCollision(player, targetPlayer, true, kind);
     if (silentReplay) {
         // 回放只补战报文本，积分随快照对齐
-        if (energy) energyManager.addEnergyLine(player, energy, 'kill', targetPlayer);
+        if (energy) {
+            energyManager.addEnergyLine(player, energy, 'kill', targetPlayer);
+            recordEnergyGainStat(player, energy);
+        }
         return;
     }
     await sleep(CRASH_DELAY);
@@ -588,6 +590,7 @@ async function playMysteryBox(event) {
 
     // 账以快照为准：这里只补一行战报；数值浮动文本显式播，别挂在粒子的回调里
     energyManager.addEnergyLine(player, energy, 'mysteryBox');
+    recordEnergyGainStat(player, energy);
     skillManager?.showEnergyGainAnimation?.(amount, player);
     // 开出多少战报里那条「获得 +N积分」所有人看到的是同一句，本机不再另弹提示
     await sleep(BOX_REVEAL_DELAY);
@@ -641,6 +644,7 @@ function shakeDice(value) {
 async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
     switch (event.type) {
         case 'dice':
+            gameState.isDroneDice = false;
             // 实时路径的掷骰战报由快照投影负责，这里只在静默回放时补上，保证两侧战报一致
             // 道具骰的点数并进道具那一条，不再单独出一行
             if (silentReplay && !event.item) gameInfo.addDiceRoll(event.player, event.value, true);
@@ -688,8 +692,8 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
         case 'blocked': {
             const shieldBlock = typeof event.reason === 'string' && event.reason.includes('shield');
             if (Number.isInteger(event.targetPlayer)) {
-                gameState.recordBlock(event.targetPlayer);
                 if (shieldBlock) gameState.recordShieldBlock(event.targetPlayer);
+                else gameState.recordBlock(event.targetPlayer);
             }
             gameInfo.addStackBlock(event.player, event.targetPlayer, true, shieldBlock ? 'shield' : 'stack');
             break;
@@ -728,7 +732,6 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             break;
         case 'drone_deploy':
             recordItemResult('drone', event.player, {});
-            gameInfo.addDroneDeploy(event.player, true, silentReplay);
             gameState.droneCell = event.cell;
             window.gameInstance?.skillManager?.updateSkillAvailability?.();
             if (!silentReplay) {
@@ -751,6 +754,11 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             break;
         }
         case 'drone_walk': {
+            // 自己的棋子全在基地、被自动操控无人机：这一回合仍算一次“无法起飞”
+            if (event.auto) {
+                gameState.recordTakeoffAttempt(event.player, false);
+                gameState.isDroneDice = true;
+            }
             if (silentReplay) {
                 gameState.droneCell = event.to;
                 gameInfo.addDroneMove(event.player, event.path.length, true, true);
@@ -767,7 +775,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             break;
         }
         case 'drone_own_hit':
-            gameInfo.addDroneHit(event.player, event.targetPlayer, 0, true, silentReplay);
+            gameInfo.addDroneHit(event.player, true, silentReplay);
             if (!silentReplay) animation.moveChessToStart(event.targetPlayer, event.chess, null, true);
             break;
         case 'drone_collide': {
@@ -775,15 +783,21 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             if (event.kind === 'shield' && Number.isInteger(event.targetPlayer)) gameState.recordShieldBlock(event.targetPlayer);
             window.gameInstance?.skillManager?.updateSkillAvailability?.();
             const energy = beatDisplayEnergy(event);
-            gameInfo.addDroneCollide(event.player, event.targetPlayer, energy, Boolean(event.own), event.kind || 'stack', true, silentReplay);
-            if (silentReplay) break;
+            gameInfo.addStackCollision(event.player, event.targetPlayer, true, event.kind || 'stack');
+            if (silentReplay) {
+                if (energy) {
+                    energyManager.addEnergyLine(event.player, energy, 'kill', event.targetPlayer);
+                    recordEnergyGainStat(event.player, energy);
+                }
+                break;
+            }
             audioManager.playBeatSound();
             // 无人机飞回棋盘中心
             animation.updateDronePosition(0, true);
             const first = event.chesses && event.chesses[0];
             if (energy && first) {
                 window.gameInstance?.multiplayerGameManager?.cacheDefeatedChessPosition(event.targetPlayer, first.index);
-                energyManager.addEnergy(event.player, energy, 'kill', event.targetPlayer, first.index, 0, true, true);
+                energyManager.addEnergy(event.player, energy, 'kill', event.targetPlayer, first.index, 0, true);
             }
             for (const victim of event.chesses || []) {
                 animation.moveChessToStart(victim.player, victim.index, null, true);
@@ -797,13 +811,21 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             window.gameInstance?.skillManager?.updateSkillAvailability?.();
             const energy = beatDisplayEnergy(event);
             if (silentReplay) {
-                if (energy) energyManager.addEnergyLine(event.player, energy, 'drone');
+                if (energy) {
+                    energyManager.addEnergyLine(event.player, energy, 'drone');
+                    recordEnergyGainStat(event.player, energy);
+                }
                 break;
             }
             audioManager.playBeatSound();
-            // 被击落后飞回棋盘中心的基地，落位后收起
+            // 撞掉无人机的是刚落地的那颗棋子，先把它提到无人机上方
+            if (currentMoveChess && currentMoveChess.player === event.player && currentMoveChess.chess !== null) {
+                animation.bringToFront(currentMoveChess.player, currentMoveChess.chess);
+            }
+            // 积分粒子从无人机当前位置飞向击落方，再让无人机飞回中心
+            const droneElement = document.getElementById('dronePiece');
+            if (energy) energyManager.addEnergy(event.player, energy, 'drone', null, null, 0, true, false, droneElement);
             animation.updateDronePosition(0, true);
-            if (energy) energyManager.addEnergy(event.player, energy, 'drone', null, null, 0, true);
             await sleep(STEP_DELAY + 120);
             animation.updateDronePosition(null);
             break;
@@ -811,8 +833,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
         case 'item_activate':
             // 道具是服务端出手的（AI/托管），声音得由事件流补上
             if (!silentReplay) audioManager.playSkillSound?.();
-            // 无人机的战报由 drone_deploy 那条专门写，不再重复「使用了…」
-            if (event.item !== 'drone') recordItemUsage(event.item, event.player);
+            recordItemUsage(event.item, event.player);
             break;
         case 'mystery_box': {
             const { player, amount, energy } = event;
@@ -820,7 +841,10 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             recordItemUsage('mysteryBox', player);
             recordItemResult('mysteryBox', player, { amount });
             if (silentReplay) {
-                if (energy > 0) energyManager.addEnergyLine(player, energy, 'mysteryBox');
+                if (energy > 0) {
+                    energyManager.addEnergyLine(player, energy, 'mysteryBox');
+                    recordEnergyGainStat(player, energy);
+                }
                 break;
             }
             await playMysteryBox(event);

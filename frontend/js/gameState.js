@@ -2,7 +2,7 @@ import { activePlayerManager } from './activePlayerManager.js';
 import { ITEMS, normalizeEnabledItems } from '../../shared/items.mjs';
 
 /** 结算用的道具使用统计：按键位由注册表声明，新增道具不用再改这里 */
-function createSkillUsage() {
+export function createSkillUsage() {
     const usage = {};
     for (let player = 1; player <= 4; player++) {
         usage[player] = Object.fromEntries(ITEMS.map((item) => [item.usageKey, 0]));
@@ -25,6 +25,7 @@ class GameState {
         this.consecutiveSixes = 0; // 当前回合连续摇到6的次数
         this.canReroll = false; // 是否可以重新投骰
         this.isRemoteDice = false; // 标记是否是遥控骰子（6点不触发连投）
+        this.isDroneDice = false; // 这一手自动打给了无人机，骰面用紫色区分
         this.isPaused = false; // 游戏暂停状态
         this.isAITakeover = false; // AI托管状态
         this.chessMoving = false; // 棋子移动中状态
@@ -125,7 +126,7 @@ class GameState {
             sixStreak: { 1: 0, 2: 0, 3: 0, 4: 0 },           // 玩家自己连投 6 的次数（跨回合累计，不随三次 6 惩罚清零）
             runwayKills: { 1: 0, 2: 0, 3: 0, 4: 0 },          // 击败终点通道上的对手的次数
             blockCount: { 1: 0, 2: 0, 3: 0, 4: 0 },           // 用叠子阻挡对手的次数
-            shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },         // 护盾挡下攻击的次数（金钟罩）
+            shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },         // 护盾阻挡对手的次数（金钟罩）
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 连续无法起飞的次数
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },   // 历史最长连续1点（连击断了也留着）
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 历史最长连续无法起飞
@@ -313,6 +314,7 @@ class GameState {
         this.consecutiveSixes = 0;
         this.canReroll = false;
         this.isRemoteDice = false;
+        this.isDroneDice = false;
         this.gameOfficiallyStarted = false; // 重置游戏正式开始状态
         this.isLocalMultiplayer = false; // 重置本地多人模式状态
         this.isOnlineMultiplayer = false; // 重置在线多人模式状态
@@ -547,7 +549,7 @@ class GameState {
         this.titleStats.blockCount[player] += 1;
     }
 
-    // 护盾挡下攻击（弹回或同归于尽都算一次；用于「金钟罩」那一族）
+    // 护盾阻挡对手（弹回或同归于尽都算一次；用于「金钟罩」那一族）
     recordShieldBlock(player) {
         if (!this.titleStats.shieldBlocks || this.titleStats.shieldBlocks[player] === undefined) return;
         this.titleStats.shieldBlocks[player] += 1;
@@ -667,6 +669,7 @@ class GameState {
         this.consecutiveSixes = 0;
         this.canReroll = false;
         this.isRemoteDice = false;
+        this.isDroneDice = false;
         this.isThreeSixesPenaltyActive = false; // 确保清除三次6惩罚标志
 
         // 在线多人模式下停止当前进度条；回合推进由服务端权威棋面驱动，无需本地广播

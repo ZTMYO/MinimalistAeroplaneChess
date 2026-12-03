@@ -49,6 +49,8 @@ class Dice {
 
         // 设置防抖标志
         this.gameState.isRolling = true;
+        // 新的一手重新判定，上一手自动打给无人机的紫色骰面不延续
+        this.gameState.isDroneDice = false;
 
         // 如果是游戏开始前的第一次掷骰子，切换到rolling状态
         if (this.gameState.gamePhase === 'waiting') {

@@ -1209,6 +1209,12 @@ body {
     text-shadow: 0 2px 2px rgba(86, 86, 86, 0.5);
 }
 
+/* 点数被他人的无人机自动接管：骰面用无人机紫，避免看着像卡住 */
+.dice-icon.rolled.drone-dice {
+    color: var(--drone-border);
+    text-shadow: 0 2px 2px rgba(86, 86, 86, 0.5);
+}
+
 .dice-icon.not-rolled.dice-penalty-warning,
 .dice-icon.rolled.dice-penalty-warning,
 .dice-icon.not-rolled.dice-third-penalty,
@@ -7014,6 +7020,24 @@ use[href="#checkmark"] {
 .dice-selection-btn:hover {
     border-radius: var(--radius-base);
     transform: scale(1.15);
+}
+
+.dice-selection-cancel {
+    display: block;
+    width: calc(100% - 20px);
+    margin: 0 10px 10px;
+    padding: 6px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.dice-selection-cancel:hover {
+    border-color: var(--border-light);
 }
 
 /* ===== 道具通知样式 ===== */

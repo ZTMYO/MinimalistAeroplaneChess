@@ -1304,6 +1304,8 @@ class MultiplayerGameManager {
         this._localMovePlayback = null;
         // 本批事件里最后一次掷骰，供骰子上色与抖动使用
         const rolledDice = [...events].reverse().find((event) => event.type === 'dice');
+        // 骰子先于事件流定格：自动打给无人机的那一手要提前标成紫色
+        if (rolledDice) gs.isDroneDice = events.some((event) => event.type === 'drone_walk' && event.auto);
         // 实时路径的掷骰战报在这里记；静默回放自己会记一份，两边都记就会多出一条「摇到了 N 点」
         // 道具骰的点数并进道具那一条，不再单独出一行
         if (!skipAnimation && !isOwnPreview) {

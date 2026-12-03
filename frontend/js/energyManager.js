@@ -81,7 +81,7 @@ class EnergyManager {
      * @param {number} targetChessIndex - 被击败的棋子索引（可选）
      * @param {number} delay - 粒子动画延迟（可选）
      */
-    addEnergy(player, amount, source = 'mysteryBox', targetPlayer = null, targetChessIndex = null, delay = 0, skipLineSync = false, skipLine = false) {
+    addEnergy(player, amount, source = 'mysteryBox', targetPlayer = null, targetChessIndex = null, delay = 0, skipLineSync = false, skipLine = false, startElement = null) {
         if (!this.skillModeEnabled) {
             return;
         }
@@ -105,8 +105,18 @@ class EnergyManager {
 
         // 更新UI显示
         if (this.energyDisplay) {
+            if (source === 'drone' && startElement) {
+                // 击落无人机：粒子从无人机所在位置飞向击落方
+                this.energyDisplay.playEnergyParticles(startElement, null, player, () => {
+                    this.energyDisplay.updateEnergyBar(player, this.playerEnergy[player]);
+                    this.energyDisplay.showEnergyGainAnimation(player, amount);
+
+                    if (this.isEnergyFull(player) && oldEnergy < this.maxEnergy) {
+                        this.energyDisplay.triggerFullEnergyEffect(player);
+                    }
+                }, amount, delay);
             // 如果是因为击杀获得积分，且知道目标，则播放粒子动画并延迟更新进度条
-            if (source === 'kill' && targetPlayer !== null && targetChessIndex !== null) {
+            } else if (source === 'kill' && targetPlayer !== null && targetChessIndex !== null) {
                 const startSource = this.energyDisplay.getChessCenterPosition(targetPlayer, targetChessIndex) || targetPlayer;
                 this.energyDisplay.playEnergyParticles(startSource, targetChessIndex, player, () => {
                     this.energyDisplay.updateEnergyBar(player, this.playerEnergy[player]);

@@ -194,6 +194,7 @@ class UIUpdater {
             // 掷骰者由调用方显式给出；缺省时退回当前回合玩家。
             diceDisplay.className = diceDisplay.className.replace(/player-\d+/g, '');
             diceDisplay.classList.add('dice-icon', 'rolled', `player-${diceOwner ?? currentPlayer}`);
+            if (gameState.isDroneDice) diceDisplay.classList.add('drone-dice');
             diceDisplay.classList.remove('dice-penalty-warning', 'dice-third-penalty', 'dice-flashing');
 
             

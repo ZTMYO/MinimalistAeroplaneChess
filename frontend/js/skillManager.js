@@ -55,6 +55,11 @@ class SkillManager {
         // 绑定道具按钮点击事件
         this.skillBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            // 遥控骰子还在选点时，先取消这一手再打开道具面板，避免两层面板叠着
+            if (!this.isPanelOpen && document.getElementById('diceSelectionPanel')) {
+                this.removeDiceSelectionPanel();
+                this.cancelItem();
+            }
             this.togglePanel();
         });
 
@@ -447,6 +452,16 @@ class SkillManager {
 
         panel.appendChild(title);
         panel.appendChild(diceContainer);
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'dice-selection-cancel';
+        cancelBtn.textContent = '取消';
+        cancelBtn.addEventListener('click', () => {
+            this.removeDiceSelectionPanel();
+            this.cancelItem();
+        });
+        panel.appendChild(cancelBtn);
 
         // 添加到game-controls-center容器中（与表情面板同级）
         const gameControlsCenter = document.querySelector('.game-controls-center');

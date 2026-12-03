@@ -1,5 +1,5 @@
 /** 对局回放页入口：复用整套渲染（棋盘 / 棋子 / 战报 / 消息）只读播放，走子来自档案里的动作流 */
-import { gameState } from './gameState.js';
+import { createSkillUsage, gameState } from './gameState.js';
 import { gameInfo } from './gameInfo.js';
 import { titleManager } from './titleManager.js';
 import { eventHandler } from './eventHandler.js';
@@ -147,6 +147,8 @@ async function buildTrack(archive) {
     engineAdapter.restoreReplay(archive);
     gameState.titleStats = structuredClone(view.pristine.titleStats);
     gameState.diceStatistics = structuredClone(view.pristine.diceStatistics);
+    gameState.skillUsage = createSkillUsage();
+    gameState.totalEnergyGained = { 1: 0, 2: 0, 3: 0, 4: 0 };
     const announced = gameState.announcedTitles;
     gameState.announcedTitles = new Map();
     gameInfo.clearMessages?.();
@@ -245,6 +247,8 @@ async function stepForward() {
         // 掷骰：闪一段再定格（点数取事件里的，不重新摇）
         const diceEvent = (events || []).find((event) => event.type === 'dice' && event.value);
         if (diceEvent) {
+            // 骰子先于事件流定格：自动打给无人机的那一手要提前标成紫色
+            gameState.isDroneDice = (events || []).some((event) => event.type === 'drone_walk' && event.auto);
             const skillManager = window.gameInstance?.skillManager;
             if (diceEvent.item === 'polyhedral-dice') {
                 skillManager?.showPolyhedralDice?.(diceEvent.value);
@@ -285,6 +289,8 @@ async function replayTo(target) {
     gameInfo.clearMessages?.();
     gameState.titleStats = structuredClone(view.pristine.titleStats);
     gameState.diceStatistics = structuredClone(view.pristine.diceStatistics);
+    gameState.skillUsage = createSkillUsage();
+    gameState.totalEnergyGained = { 1: 0, 2: 0, 3: 0, 4: 0 };
     // 已播报登记表从空开始，随重跑补齐：倒回重看时，后面的称号才会再弹一次
     gameState.announcedTitles = new Map();
     gameState.clearProgressHistory?.();
