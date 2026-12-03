@@ -89,6 +89,9 @@ class BotController {
             case 'teleport':
                 await chessPiece?.handleEngineTeleport?.(player, action.chessIndex);
                 return;
+            case 'shield':
+                await chessPiece?.handleEngineShield?.(player, action.chessIndex);
+                return;
             default:
                 return;
         }

@@ -2,7 +2,7 @@
  * AI 决策：只吃引擎状态，返回一个待执行的动作，服务端与单机共用。
  * 走法评分读引擎 preview 的事件流（击败、跳子、飞棋、终点、碰撞都在里面）。
  */
-import { ITEM_COSTS, BASE, TRACK_END, cellOf, chessProgress, movableChess, preview, teleportSpots } from './engine.mjs';
+import { ITEM_COSTS, BASE, RUNWAY_START, TRACK_END, cellOf, chessProgress, movableChess, preview, teleportSpots } from './engine.mjs';
 import { isItemEnabled } from './items.mjs';
 
 const SCORE = {
@@ -123,6 +123,45 @@ function teleportPick(state, player) {
     return { chessIndex: chess.index };
 }
 
+/** 场上（主轨道上）还有几颗己方棋子，基地里和已进终点的不算 */
+function onTrackCount(state, player) {
+    return state.players[player].chesses.filter((chess) => !chess.finished && chess.pos >= 0 && chess.pos < RUNWAY_START).length;
+}
+
+/**
+ * 这颗棋子身后 1~6 步内能碰到它的敌方棋子数。
+ * 护盾只挡主轨道上的威胁：敌方走到护盾格会被弹回，正好停上则同归于尽。
+ */
+function shieldThreats(state, player, chessIndex) {
+    const mine = state.players[player].chesses[chessIndex];
+    const cell = cellOf(player, mine.pos);
+    if (cell === null) return 0;
+    let count = 0;
+    for (const id of state.order) {
+        if (id === player) continue;
+        for (const enemy of state.players[id].chesses) {
+            if (enemy.finished || enemy.pos === BASE || enemy.pos >= RUNWAY_START) continue;
+            for (let step = 1; step <= 6; step++) {
+                if (cellOf(id, enemy.pos + step) === cell) {
+                    count += 1;
+                    break;
+                }
+            }
+        }
+    }
+    return count;
+}
+
+/** 上盾的对象：主轨道上威胁最大、且还没带盾的己方棋子（威胁相同时取走得最远的） */
+function shieldPick(state, player) {
+    const chess = state.players[player].chesses
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => !item.finished && item.pos >= 1 && item.pos < RUNWAY_START && !item.shield)
+        .map(({ item, index }) => ({ item, index, threats: shieldThreats(state, player, index) }))
+        .sort((a, b) => b.threats - a.threats || b.item.pos - a.item.pos)[0];
+    return chess ? { chessIndex: chess.index, threats: chess.threats } : null;
+}
+
 /**
  * 该玩家下一步做什么。
  * difficulty：'hard' 会买道具并挑最优的棋子和点数；'easy' 不碰道具、选子随机。
@@ -149,6 +188,12 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
         if (isBehind(state, player) && hasChessOnTrack(state, player) && energy >= ITEM_COSTS['polyhedral-dice'] && isItemEnabled(state, 'polyhedral-dice')) {
             return { type: 'roll', item: 'polyhedral-dice' };
         }
+        // 护盾移动就失效：场上只剩一颗子，或身后 1~6 步无威胁时不买
+        const shieldTarget = shieldPick(state, player);
+        if (!isBehind(state, player) && energy >= ITEM_COSTS.shield && isItemEnabled(state, 'shield')
+            && onTrackCount(state, player) >= 2 && shieldTarget && shieldTarget.threats > 0) {
+            return { type: 'item', item: 'shield' };
+        }
     }
 
     // 买下的道具还欠一次落地（人类买了道具被托管时也要替他把这一手走完，所以不看难度）
@@ -160,6 +205,10 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
         if (state.pendingItem.item === 'teleport') {
             const target = teleportPick(state, player);
             if (target) return { type: 'teleport', chessIndex: target.chessIndex };
+        }
+        if (state.pendingItem.item === 'shield') {
+            const target = shieldPick(state, player);
+            if (target) return { type: 'shield', chessIndex: target.chessIndex };
         }
     }
 

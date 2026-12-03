@@ -955,10 +955,13 @@ body {
 
 /* 道具项 */
 .skill-item {
+    position: relative;
     display: flex;
-    align-items: center;
+    /* 图标与描述都从顶部开始，别在卡片中间留一圈空白 */
+    align-items: flex-start;
     gap: 12px;
-    padding: 12px;
+    /* 顶部留一行给名字和积分 */
+    padding: 28px 12px 12px;
     background: var(--glow-1);
     border: 2px solid var(--border-medium);
     border-radius: var(--radius-base);
@@ -991,8 +994,8 @@ body {
 /* 道具图标容器 */
 .skill-icon-container {
     flex-shrink: 0;
-    width: 50px;
-    height: 50px;
+    width: 44px;
+    height: 44px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1007,22 +1010,26 @@ body {
     box-shadow: 0 1px 2px var(--border-soft);
 }
 
-/* 道具信息 */
-.skill-info {
+/* 右侧：介绍文本，占满剩余宽度，长文案只是多折几行 */
+.skill-desc-group {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    /* 确保在移动端浏览器下能够正确渲染 */
-    min-width: 0;
-    transform: translateZ(0);
+    gap: 2px;
 }
 
+/* 名字在图标上方，与右上角的积分同一行 */
 .skill-name {
-    font-size: 16px;
+    position: absolute;
+    top: 8px;
+    left: 12px;
+    padding-left: 2px;
+    font-size: 12px;
     font-weight: bold;
     color: var(--text-primary);
     text-shadow: none;
+    white-space: nowrap;
 }
 
 .skill-desc {
@@ -1031,7 +1038,11 @@ body {
     line-height: 1.4;
 }
 
+/* 价格放卡片右上角，悬在描述文字上方的空白处，不挤占文本宽度 */
 .skill-cost {
+    position: absolute;
+    top: 8px;
+    right: 10px;
     font-size: 11px;
     color: var(--text-primary-soft);
     font-weight: bold;
@@ -1089,7 +1100,8 @@ body {
 }
 
 #mysteryBoxIcon svg,
-#teleportIcon svg {
+#teleportIcon svg,
+#shieldIcon svg {
     width: 65px;
     height: 65px;
 }
@@ -1290,8 +1302,9 @@ body {
     opacity: var(--disabled-opacity);
 }
 
-/* 传送门图标样式 */
-#teleportIcon {
+/* 传送门 / 护盾图标样式（两者共用同一套居中容器与脉冲提示） */
+#teleportIcon,
+#shieldIcon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1304,25 +1317,30 @@ body {
     color: var(--ui-default-color);
 }
 
-#teleportIcon svg {
+#teleportIcon svg,
+#shieldIcon svg {
     width: 60px;
     height: 60px;
 }
 
-/* 传送门玩家颜色 */
-#teleportIcon.player-1-border {
+/* 传送门 / 护盾玩家颜色 */
+#teleportIcon.player-1-border,
+#shieldIcon.player-1-border {
     color: var(--player-1-border);
 }
 
-#teleportIcon.player-2-border {
+#teleportIcon.player-2-border,
+#shieldIcon.player-2-border {
     color: var(--player-2-border);
 }
 
-#teleportIcon.player-3-border {
+#teleportIcon.player-3-border,
+#shieldIcon.player-3-border {
     color: var(--player-3-border);
 }
 
-#teleportIcon.player-4-border {
+#teleportIcon.player-4-border,
+#shieldIcon.player-4-border {
     color: var(--player-4-border);
 }
 
@@ -1900,13 +1918,32 @@ use[href="#checkmark"] {
     transform: translate(16.5px, 16.5px) rotate(90deg) scale(0.018) translate(-512px, -512px);
 }
 
+/* 护盾图案始终屏幕朝下：JS 把总旋转量取反写进 --chess-shield-rotation */
+.chess-shield-icon {
+    transform: translate(16.5px, 16.5px) rotate(var(--chess-shield-rotation, 180deg)) scale(0.85) translate(-12px, -12px);
+}
+
 .chess-stacked {
     stroke: var(--shadow-3) !important;
     stroke-width: 1.5px;
 }
 
+/* 护盾：外圈描边与叠子同款，颜色取 --shadow-3 */
+.chess-shield {
+    stroke: var(--shadow-3) !important;
+    stroke-width: 1.5px;
+    /* 中心图案从飞机换成盾牌（同色同透明度） */
+    --airplane-opacity: 0;
+    --chess-shield-icon-opacity: 0.5;
+}
+
 .chess-movable {
     --airplane-opacity: 1;
+}
+
+/* 带盾时可动高亮也只亮盾牌，不把飞机点回来 */
+.chess-shield.chess-movable {
+    --airplane-opacity: 0;
 }
 
 /* 主布局容器 */
@@ -6089,6 +6126,110 @@ use[href="#checkmark"] {
     background: var(--text-primary);
 }
 
+.item-select-btn {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    border: 2px solid var(--border-light);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    text-shadow: none;
+    cursor: pointer;
+    transition: border-color 0.3s ease;
+}
+
+.item-select-btn:hover {
+    border-color: var(--text-primary);
+}
+
+.item-select-popup {
+    max-width: 380px;
+}
+
+.item-select-popup .mode-rules-popup-header {
+    padding: 10px 16px;
+}
+
+.item-select-popup .mode-rules-popup-header h2 {
+    font-size: 16px;
+}
+
+.item-select-popup .mode-rules-popup-body {
+    padding: 12px 16px;
+}
+
+.item-select-tip {
+    margin-bottom: 8px;
+    color: var(--font-faint);
+    font-size: 13px;
+    text-shadow: none;
+}
+
+.item-select-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+}
+
+.item-select-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.item-select-row:hover {
+    border-color: var(--border-light);
+}
+
+.item-select-row.selected {
+    border-color: var(--green);
+    background: color-mix(in srgb, var(--green) 18%, transparent);
+}
+
+.item-select-icon {
+    display: flex;
+    align-items: center;
+    color: var(--text-primary);
+}
+
+.item-select-icon svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
+.item-select-name {
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.item-select-cost {
+    margin-left: auto;
+    color: var(--font-faint);
+    font-size: 13px;
+}
+
+.item-select-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.item-select-actions .modal-btn {
+    padding: 4px;
+    font-size: 15px;
+}
+
 /* 对局回放：面板里只放一句说明和一个选文件的入口 */
 
 /* 固定高度的列表区：条数变化、删掉一条都不会让面板跟着长缩，多了自己滚 */
@@ -7636,17 +7777,16 @@ use[href="#checkmark"] {
         padding: 8px;
         gap: 8px;
         max-height: 300px;
-        grid-template-columns: repeat(2, 1fr);
     }
 
     .skill-item {
-        padding: 8px;
+        padding: 22px 8px 8px;
         gap: 8px;
     }
 
     .skill-icon-container {
-        width: 36px;
-        height: 36px;
+        width: 34px;
+        height: 34px;
     }
 
     .skill-icon-container svg {
@@ -7655,7 +7795,9 @@ use[href="#checkmark"] {
     }
 
     .skill-name {
-        font-size: 13px;
+        top: 6px;
+        left: 8px;
+        font-size: 10px;
     }
 
     .skill-desc {
@@ -7663,6 +7805,8 @@ use[href="#checkmark"] {
     }
 
     .skill-cost {
+        top: 6px;
+        right: 8px;
         font-size: 9px;
     }
 

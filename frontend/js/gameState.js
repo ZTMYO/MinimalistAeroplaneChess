@@ -632,9 +632,10 @@ class GameState {
 
         this.setCurrentPlayer(nextPlayer);
 
-        // 清除传送门模式和遥控骰子特效（如果存在）
+        // 清除传送门/护盾模式和遥控骰子特效（如果存在）
         if (window.gameInstance) {
             window.gameInstance.isTeleportMode = false;
+            window.gameInstance.isShieldMode = false;
             // 恢复骰子显示
             if (window.gameInstance.skillManager) {
                 window.gameInstance.skillManager.restoreDiceIcon();
@@ -889,7 +890,7 @@ class GameState {
     }
 
     /**
-     * 本局启用的道具集合（开局配置里可选，缺省按默认全开）。
+     * 本局启用的道具集合（开局配置里可选，缺省按默认前 4 个）。
      * 联机以服务端下发的 gameConfig / 快照为准，本地模式读 sessionStorage。
      */
     getEnabledItems() {

@@ -13,6 +13,7 @@ import { enginePlayback } from './enginePlayback.js';
 
 // 「等你操作」那类提示的 key：激活时挂上，操作完成（选子 / 取消）时才收
 const TELEPORT_PROMPT_KEY = 'item-teleport-prompt';
+const SHIELD_PROMPT_KEY = 'item-shield-prompt';
 
 class SkillManager {
     constructor() {
@@ -215,6 +216,12 @@ class SkillManager {
             }
         }
 
+        // 护盾只能给主轨道上的己方棋子：没有可选目标就别扣分
+        if (skillId === 'shield' && !this.hasShieldCandidate(localPlayer)) {
+            this.showNotification('没有可开启护盾的棋子！');
+            return;
+        }
+
         // 使用道具
         this.useSkill(skillId, localPlayer);
     }
@@ -239,6 +246,14 @@ class SkillManager {
         return false;
     }
 
+    /** 是否有一颗能上护盾的棋子：主轨道上（1~50）、未到终点、且还没带盾 */
+    hasShieldCandidate(player) {
+        const playerChess = gameState.getPlayerChess()[player] || [];
+        return playerChess.some((chess) => (
+            !chess.finished && chess.position >= 1 && chess.position < 51 && !chess.shield
+        ));
+    }
+
     /**
      * 使用道具。买道具的账由引擎记：联机由服务端裁决，单机落到本地引擎，
      * 客户端只负责发起与播放表现（不再自己扣分，也不再往外同步积分）。
@@ -251,7 +266,7 @@ class SkillManager {
 
         const localSoundItems = gameState.getIsOnlineMultiplayer()
             ? ['polyhedral-dice']
-            : ['remote-dice', 'teleport', 'polyhedral-dice'];
+            : ['remote-dice', 'teleport', 'shield', 'polyhedral-dice'];
         if (audioManager && localSoundItems.includes(skillId)) {
             audioManager.playSkillSound();
         }
@@ -269,6 +284,9 @@ class SkillManager {
                 break;
             case 'mysteryBox':
                 this.activateMysteryBox(player);
+                break;
+            case 'shield':
+                this.activateShield(player);
                 break;
             default:
                 console.warn(`未知的道具: ${skillId}`);
@@ -336,6 +354,7 @@ class SkillManager {
     cancelItem() {
         // 撤销激活：那条「等你操作」的提示不用再挂着
         dismissMessage(TELEPORT_PROMPT_KEY);
+        dismissMessage(SHIELD_PROMPT_KEY);
         // 撤掉遥控骰子：骰面收回默认状态
         gameState.isRemoteDice = false;
         document.getElementById('diceDisplay')?.classList.remove('remote-dice');
@@ -538,6 +557,51 @@ class SkillManager {
         if (window.gameInstance && window.gameInstance.dice && window.gameInstance.dice.triggerBotOperationIfNeeded) {
             window.gameInstance.dice.triggerBotOperationIfNeeded();
         }
+    }
+
+    /**
+     * 激活护盾道具
+     * @param {number} player - 玩家编号
+     */
+    activateShield(player) {
+        // 买下护盾：联机由服务端扣分并记激活态，单机落到本地引擎
+        if (!this.buyItem('shield')) return;
+
+        // 在骰子位置亮出护盾图标（和传送门一致：脉冲提示「去选一颗棋子」）
+        this.showShieldIcon();
+
+        if (window.gameInstance) {
+            window.gameInstance.isShieldMode = true;
+        }
+
+        // 直接进入选择棋子阶段（点数用 998 占位，避免与正常骰子/传送门冲突）
+        gameState.setGamePhase('selecting');
+        gameState.setDiceValue(998);
+
+        window.gameInstance?.uiUpdater?.updateUI?.();
+
+        if (!window.botController || !window.botController.isCurrentPlayerBot()) {
+            this.showNotification('护盾已激活！选择一颗己方棋子进行保护', { key: SHIELD_PROMPT_KEY, sticky: true });
+        }
+
+        if (window.gameInstance && window.gameInstance.dice && window.gameInstance.dice.triggerBotOperationIfNeeded) {
+            window.gameInstance.dice.triggerBotOperationIfNeeded();
+        }
+    }
+
+    /** 取消已激活的护盾（点骰子退出选子） */
+    exitShieldMode({ notifyServer = false } = {}) {
+        if (!window.gameInstance) return;
+        window.gameInstance.isShieldMode = false;
+        dismissMessage(SHIELD_PROMPT_KEY);
+
+        if (gameState.getIsOnlineMultiplayer()) {
+            if (notifyServer) window.gameInstance.skillManager?.cancelItem();
+            return;
+        }
+
+        if (notifyServer) window.gameInstance.skillManager?.cancelItem();
+        window.gameInstance.skillManager?.restoreDiceIcon();
     }
 
     /**
@@ -969,11 +1033,61 @@ class SkillManager {
         teleportIcon.style.animation = '';
     }
 
+    /** 显示护盾图标（选子阶段占用骰子位置，和传送门同一套脉冲提示） */
+    showShieldIcon() {
+        const diceDisplay = document.getElementById('diceDisplay');
+        if (!diceDisplay) return;
+
+        // 隐藏骰子
+        diceDisplay.style.display = 'none';
+
+        const currentPlayer = gameState.getCurrentPlayer();
+
+        let shieldIcon = document.getElementById('shieldIcon');
+        if (!shieldIcon) {
+            shieldIcon = document.createElement('div');
+            shieldIcon.id = 'shieldIcon';
+            shieldIcon.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+                    <path d="M489.386667 932.181333a42.752 42.752 0 0 0 45.226666 0C891.861333 708.864 896 356.266667 896 341.333333a42.666667 42.666667 0 0 0-20.053333-36.181333l-341.333334-213.333333a42.666667 42.666667 0 0 0-45.269333 0l-341.333333 213.333333A42.752 42.752 0 0 0 128 341.333333c0 14.933333 4.138667 367.530667 361.386667 590.848zM512 178.346667l297.386667 185.813333c-6.613333 74.752-47.317333 312.618667-297.386667 480.981333-250.112-168.405333-290.773333-406.4-297.386667-480.981333L512 178.346667z" fill="currentColor"></path>
+                    <path d="M512 256v512c213.333333-218.666667 213.333333-384 213.333333-384l-213.333333-128z" fill="currentColor"></path>
+                </svg>
+            `;
+            diceDisplay.parentNode.insertBefore(shieldIcon, diceDisplay);
+        }
+
+        // 类名一致就别重写，免得脉冲动画从头跳一下
+        const wantedClass = `dice-icon dice-icon-centered player-${currentPlayer}-border pulse-animation`;
+        if (shieldIcon.className !== wantedClass) {
+            shieldIcon.className = wantedClass;
+        }
+
+        // 聊天输入框占位时先藏起来，收起后再亮回来
+        const chatInputArea = document.getElementById('chatInputArea');
+        const isChatInputVisible = chatInputArea && chatInputArea.style.display === 'flex';
+        if (isChatInputVisible) {
+            shieldIcon.style.display = 'none';
+            shieldIcon.dataset.shouldShow = 'true';
+        } else {
+            shieldIcon.style.display = 'flex';
+        }
+    }
+
+    /** 只收护盾图标，不动骰子与其他道具界面 */
+    hideShieldIcon() {
+        dismissMessage(SHIELD_PROMPT_KEY);
+        const shieldIcon = document.getElementById('shieldIcon');
+        if (!shieldIcon) return;
+        shieldIcon.style.display = 'none';
+        shieldIcon.style.animation = '';
+    }
+
     /** 中央位置回到普通骰子：收起传送门图标与多面骰子牌，重复调用无副作用 */
     restoreDiceIcon() {
         const diceDisplay = document.getElementById('diceDisplay');
 
         this.hideTeleportIcon();
+        this.hideShieldIcon();
 
         // 数字牌还在展示点数时先留着，收完自己会把骰子亮回来
         const polyhedralPending = this.hidePolyhedralDice();
@@ -1029,14 +1143,32 @@ class SkillManager {
             gameState.setDiceValue?.(999);
         }
 
+        // 护盾：同样只有本机这位玩家的回合才进入选子态
+        const shieldPending = pendingItem === 'shield';
+        if (window.gameInstance) {
+            window.gameInstance.isShieldMode = shieldPending && localTurn;
+        }
+        if (shieldPending && localTurn) {
+            gameState.setGamePhase?.('selecting');
+            gameState.setDiceValue?.(998);
+        }
+
         // 中央位置四选一：传送门图标 / 遥控骰子选点面板 / 多面骰子数字牌 / 普通骰子
         if (teleportPending) {
             this.removeDiceSelectionPanel();
             this.hidePolyhedralDice();
+            this.hideShieldIcon();
             this.showTeleportIcon();
+        } else if (shieldPending) {
+            // 和传送门一样占用骰子位置，脉冲护盾图标提示去选一颗棋子
+            this.removeDiceSelectionPanel();
+            this.hidePolyhedralDice();
+            this.hideTeleportIcon();
+            this.showShieldIcon();
         } else if (remoteDicePending) {
             // 选点期间中央位置归面板，骰子由 updateDiceDisplay 按面板可见性收好
             this.hideTeleportIcon();
+            this.hideShieldIcon();
             this.hidePolyhedralDice();
             // 只有本机这位玩家才开面板与计时；AI 这一手由服务端完成
             if (remoteDiceSelecting) {
@@ -1061,6 +1193,7 @@ class SkillManager {
         } else if (diceItem === 'polyhedral-dice' && diceValue > 0) {
             this.removeDiceSelectionPanel();
             this.hideTeleportIcon();
+            this.hideShieldIcon();
             // 牌已在滚或已亮着就不重建（重播滚轮、提前拍出数字）；刷新恢复才补一块静态的
             if (!document.getElementById('polyhedralDiceDisplay')) {
                 this.showPolyhedralDice(diceValue, { instant: true });
@@ -1079,7 +1212,7 @@ class SkillManager {
 
         // 暂停期间统一藏起来并登记，恢复时由 hidePauseIndicator 或下一次渲染亮回来
         if (gameState.getIsPaused?.()) {
-            ['diceDisplay', 'teleportIcon', 'polyhedralDiceDisplay', 'diceSelectionPanel'].forEach((id) => {
+            ['diceDisplay', 'teleportIcon', 'shieldIcon', 'polyhedralDiceDisplay', 'diceSelectionPanel'].forEach((id) => {
                 const element = document.getElementById(id);
                 if (!element) return;
                 element.dataset.hiddenByPause = 'true';

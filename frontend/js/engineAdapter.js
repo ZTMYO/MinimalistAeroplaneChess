@@ -103,6 +103,8 @@ class EngineAdapter {
                 if (!item) return;
                 chess.pos = item.position;
                 chess.finished = Boolean(item.finished);
+                // 护盾随快照还原
+                chess.shield = Boolean(item.shield);
             });
         }
 
@@ -129,7 +131,7 @@ class EngineAdapter {
             currentPlayer: snapshot.currentPlayer,
             happy: Boolean(snapshot.happyMode),
             skillMode: Boolean(snapshot.skillMode),
-            // 本局启用的道具集合以服务端为准（老快照没这个字段时按默认全开）
+            // 本局启用的道具集合以服务端为准（老快照没这个字段时按默认前 4 个）
             enabledItems: snapshot.enabledItems,
             players
         });
@@ -245,6 +247,11 @@ class EngineAdapter {
 
     teleport(chessIndex) {
         return this._apply({ type: 'teleport', chessIndex });
+    }
+
+    /** 护盾落地：给选中的己方棋子挂上护盾并交出回合 */
+    shield(chessIndex) {
+        return this._apply({ type: 'shield', chessIndex });
     }
 
     skip(reason = null) {
@@ -404,6 +411,7 @@ class EngineAdapter {
                 if (!target) return;
                 target.position = chess.pos;
                 target.finished = chess.finished;
+                target.shield = Boolean(chess.shield);
             });
             if (gameState.totalDistance) {
                 gameState.totalDistance[id] = player.totalDistance;

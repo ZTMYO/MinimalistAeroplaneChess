@@ -92,6 +92,14 @@ function piece(player, chessIndex) {
     return gameState.playerChess[player][chessIndex];
 }
 
+/** 棋子一动护盾就失效：先撤外观，别让它跟着棋子跑（引擎状态回放结束后才投影） */
+function dropShieldVisual(player, chessIndex) {
+    const target = piece(player, chessIndex);
+    if (!target || !target.shield) return;
+    target.shield = false;
+    target.element?.classList.remove('chess-shield');
+}
+
 function stampLand(chess, position) {
     const instance = window.gameInstance && window.gameInstance.chessPiece;
     chess.lastLandPos = instance
@@ -127,15 +135,28 @@ async function playLaunch(event) {
 async function playWalk(event) {
     const { player, chess, from, to, path, bounced, bounceReason, bounceSteps, blocker } = event;
     lastMover = { player, chess };
+    // 走子这一刻护盾失效；被护盾弹回时，挡路那颗棋子的盾留到「撞上的那一步」再撤
+    dropShieldVisual(player, chess);
+    const blockerShieldIndex = bounceReason === 'shield' && Number.isInteger(blocker)
+        ? (gameState.playerChess[blocker]?.findIndex((c) => c.shield) ?? -1)
+        : -1;
+    // 撞点就是往前走的最后一格（路径最远点），撞上的瞬间盾同步消失
+    const impactRel = blockerShieldIndex >= 0 && path.length
+        ? Math.max(...path.map((step) => step.rel))
+        : null;
     addMoveDistance(player, chess, to - from);
+    // 被叠子或护盾挡下都算一次阻挡；战报按挡路的来源区分文案
+    const bouncedByBlocker = bounced && blocker !== null && (bounceReason === 'stack' || bounceReason === 'shield');
+    const blockKind = bounceReason === 'shield' ? 'shield' : 'stack';
     // 统计先记：静默重建也要有，否则刷新或回放时这些称号会缺
     if (bounced) {
         if (bounceSteps) gameState.recordBounceSteps(player, bounceSteps);
-        if (bounceReason === 'stack' && blocker !== null) gameState.recordBlock(blocker);
+        if (bouncedByBlocker) gameState.recordBlock(blocker);
     }
     if (silentReplay) {
+        if (blockerShieldIndex >= 0) dropShieldVisual(blocker, blockerShieldIndex);
         gameInfo.addChessMove(player, chess, 'move', from, to, true);
-        if (bounced && bounceReason === 'stack' && blocker !== null) gameInfo.addStackBlock(player, blocker, true);
+        if (bouncedByBlocker) gameInfo.addStackBlock(player, blocker, true, blockKind);
         return;
     }
     animation.bringToFront(player, chess);
@@ -144,15 +165,20 @@ async function playWalk(event) {
         audioManager.playMoveSound();
         stepTo(player, chess, step.rel);
         await sleep(STEP_DELAY);
+        // 停在撞点这一格（刚好撞上）之后才撤盾，随后才开始往回弹
+        if (impactRel !== null && step.rel === impactRel) {
+            dropShieldVisual(blocker, blockerShieldIndex);
+        }
     }
 
     gameInfo.addChessMove(player, chess, 'move', from, to, true);
-    if (bounced && bounceReason === 'stack' && blocker !== null) gameInfo.addStackBlock(player, blocker, true);
+    if (bouncedByBlocker) gameInfo.addStackBlock(player, blocker, true, blockKind);
 }
 
 async function playJumpLike(event, moveType) {
     const { player, chess, from, to } = event;
     lastMover = { player, chess };
+    dropShieldVisual(player, chess);
     addMoveDistance(player, chess, to - from);
     if (silentReplay) {
         gameInfo.addChessMove(player, chess, moveType, from, to, true);
@@ -258,7 +284,10 @@ async function playCollide(event) {
     const { player, targetPlayer, chesses } = event;
     const energy = beatDisplayEnergy(event);
     const victims = chesses;
-    gameInfo.addStackCollision(player, targetPlayer, true);
+    const kind = event.shield ? 'shield' : 'stack';
+    // 同归于尽：被撞的护盾棋子随快照回基地，外观先撤
+    victims.forEach((victim) => dropShieldVisual(victim.player, victim.index));
+    gameInfo.addStackCollision(player, targetPlayer, true, kind);
     if (silentReplay) {
         // 回放只补战报文本，积分随快照对齐
         if (energy) energyManager.addEnergyLine(player, energy, 'kill', targetPlayer);
@@ -395,6 +424,7 @@ async function closeTeleportVeil(board) {
 async function playTeleport(event) {
     const { player, chess, from, to } = event;
     lastMover = { player, chess };
+    dropShieldVisual(player, chess);
     if (silentReplay) {
         gameInfo.addChessMove(player, chess, 'teleport', from, to, true);
         return;
@@ -450,7 +480,8 @@ function recordItemResult(item, player, extra = {}) {
     const skillName = ITEM_SKILL_NAMES[item];
     if (!skillName) return;
 
-    if (extra.diceValue || (item === 'teleport' && Number.isFinite(extra.fromPosition) && Number.isFinite(extra.toPosition))) {
+    if (extra.diceValue || (item === 'teleport' && Number.isFinite(extra.fromPosition) && Number.isFinite(extra.toPosition))
+        || (item === 'shield' && Number.isInteger(extra.chessIndex))) {
         gameInfo.addSkillResult(player, skillName, extra, true, silentReplay);
     }
 
@@ -591,10 +622,12 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
         case 'collide':
             await playCollide(event);
             break;
-        case 'blocked':
+        case 'blocked': {
             if (Number.isInteger(event.targetPlayer)) gameState.recordBlock(event.targetPlayer);
-            gameInfo.addStackBlock(event.player, event.targetPlayer, true);
+            const shieldBlock = typeof event.reason === 'string' && event.reason.includes('shield');
+            gameInfo.addStackBlock(event.player, event.targetPlayer, true, shieldBlock ? 'shield' : 'stack');
             break;
+        }
         case 'stack':
             gameInfo.addStackFormation(event.player, true);
             break;
@@ -622,6 +655,10 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             // pass 事件不带点数，沿用同一批事件里最近一次掷骰的点数
             gameInfo.addNoMovableChess(event.player, lastDiceValue, true);
             if (!silentReplay) pendingShake = { player: event.player, value: lastDiceValue, item: lastDiceItem };
+            break;
+        case 'shield':
+            // 护盾落地：把「使用了 [护盾]」那条补上选中的棋子
+            recordItemResult('shield', event.player, { chessIndex: event.chess });
             break;
         case 'item_activate':
             // 道具是服务端出手的（AI/托管），声音得由事件流补上

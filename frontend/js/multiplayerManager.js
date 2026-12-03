@@ -1253,6 +1253,10 @@ class MultiplayerManager {
             skillModeCheckbox.checked = !!settings.skillMode;
         }
 
+        if (settings.enabledItems !== undefined) {
+            window.playerSetup?.setItemSelection?.('online', settings.enabledItems);
+        }
+
         const happyModeCheckbox = document.getElementById('happyModeCheckbox');
         if (happyModeCheckbox && settings.happyMode !== undefined) {
             happyModeCheckbox.checked = !!settings.happyMode;
@@ -1291,6 +1295,7 @@ class MultiplayerManager {
             }
         }
         window.syncInitialEnergySliders?.();
+        window.syncItemSelectRows?.();
     }
 
     handleWebSocketMessage(data) {
@@ -3489,6 +3494,23 @@ class MultiplayerManager {
         this.updateWaitingForHostText();
     }
 
+    setEnabledItems(enabledItems) {
+        if (!this.isHost || !this.wsClient) return;
+        if (!Array.isArray(enabledItems) || !enabledItems.length) return;
+        if (!this.currentRoom) {
+            this.currentRoom = { settings: {} };
+        }
+        if (!this.currentRoom.settings) {
+            this.currentRoom.settings = {};
+        }
+        this.currentRoom.settings.enabledItems = enabledItems;
+        this.wsClient.sendMessage('updateSettings', {
+            settings: {
+                enabledItems: enabledItems
+            }
+        });
+    }
+
     // 设置棋子数量
     setPieceCount(count) {
         if (!this.isHost || !this.wsClient) return;
@@ -4135,6 +4157,10 @@ class MultiplayerManager {
             const raw = Number(energySlider.value) || 0;
             const picked = energySlider.step === '1' ? (ENERGY_PRESET_STEPS[raw] || 0) : raw;
             settings.initialEnergy = Math.max(0, Math.min(cap, picked));
+        }
+        const onlineEnabledItems = window.playerSetup?.getItemSelection?.('online');
+        if (Array.isArray(onlineEnabledItems) && onlineEnabledItems.length) {
+            settings.enabledItems = onlineEnabledItems;
         }
 
         // 使用sendMessage方法而不是直接调用send

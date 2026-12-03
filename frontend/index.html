@@ -210,6 +210,10 @@
                                                 <div class="initial-energy-head"><span>积分上限</span><span class="initial-energy-value" id="localMaxEnergyValue">100</span></div>
                                                 <input type="range" class="initial-energy-slider" id="localMaxEnergySlider" min="100" max="500" step="50" value="100">
                                             </div>
+                                            <!-- 道具选择 -->
+                                            <div class="initial-energy" id="localItemSelect" style="display: none;">
+                                                <button type="button" class="item-select-btn" id="localItemSelectBtn">选择道具</button>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -435,6 +439,10 @@
                                                         <div class="initial-energy-head"><span>积分上限</span><span class="initial-energy-value" id="onlineMaxEnergyValue">100</span></div>
                                                         <input type="range" class="initial-energy-slider" id="onlineMaxEnergySlider" min="100" max="500" step="50" value="100">
                                                     </div>
+                                                    <!-- 道具选择 -->
+                                                    <div class="initial-energy" id="onlineItemSelect" style="display: none;">
+                                                        <button type="button" class="item-select-btn" id="onlineItemSelectBtn">选择道具</button>
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -624,6 +632,10 @@
                                             <div class="initial-energy" id="aiMaxEnergy" style="display: none;">
                                                 <div class="initial-energy-head"><span>积分上限</span><span class="initial-energy-value" id="aiMaxEnergyValue">100</span></div>
                                                 <input type="range" class="initial-energy-slider" id="aiMaxEnergySlider" min="100" max="500" step="50" value="100">
+                                            </div>
+                                            <!-- 道具选择 -->
+                                            <div class="initial-energy" id="aiItemSelect" style="display: none;">
+                                                <button type="button" class="item-select-btn" id="aiItemSelectBtn">选择道具</button>
                                             </div>
                                         </div>
                                     </div>
@@ -828,6 +840,12 @@
                                                 <p class="beat-detail">消耗 <span class="energy-value-text">70</span> 积分，可指定 <span class="dice-special">1~6</span> 任意点数。</p>
                                                 <p class="beat-detail">与多面骰子相同，不参与 <span class="consecutive-bonus">[连投奖励]</span>，也不计入 <span class="consecutive-bonus">[连投惩罚]</span>。</p>
                                             </div>
+
+                                            <div class="sub-content-item props-sub-item">
+                                                <p><strong>5.护盾</strong></p>
+                                                <p class="beat-detail">消耗 <span class="energy-value-text">40</span> 积分，为己方一颗主轨道上的棋子开启护盾，本回合结束。</p>
+                                                <p class="beat-detail">带盾棋子对敌方等同 <span class="stack-text">[叠子]</span>：越过会被弹回，正好停上则同归于尽；护盾只挡敌人，自己人可以正常叠上去。</p>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -956,6 +974,7 @@
                         <li class="sub-item">传送门（40 分）— 将己方一颗不在基地、也未到终点的棋子传送到随机空位上；传送后本回合结束，不触发跳子或飞棋</li>
                         <li class="sub-item">多面骰子（50 分）— 投掷 1~12 随机点数；不参与连投奖励，也不计入连投惩罚</li>
                         <li class="sub-item">遥控骰子（70 分）— 可指定 1~6 任意点数；与多面骰子相同，不参与连投奖励，也不计入连投惩罚</li>
+                        <li class="sub-item">护盾（40 分）— 为己方一颗主轨道上的棋子开启护盾，本回合结束；带盾棋子对敌方等同叠子，越过会被弹回、正好停上则同归于尽，护盾只挡敌人</li>
                     </ul>
                 </div>
                 <div class="mode-rule-section">
@@ -966,6 +985,24 @@
                         <li>无连投惩罚 — 不会触发连投惩罚，连投 3 次 6 后计数清零，照常获得连投。</li>
                         <li>碰撞奖励 — 落在其他玩家的棋子上不触发撞机，改为碰撞奖励：每颗敌方棋子奖励 2 步；奖励可连锁触发，过程中的跳子、飞棋照常执行；道具模式下同时按每颗敌方棋子 20 分获得积分。</li>
                     </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 道具选择弹窗 -->
+    <div class="mode-rules-overlay" id="itemSelectModal" style="display:none;">
+        <div class="mode-rules-popup item-select-popup">
+            <div class="mode-rules-popup-header">
+                <h2>选择道具</h2>
+                <button class="mode-rules-close" id="itemSelectCloseBtn" type="button">&times;</button>
+            </div>
+            <div class="mode-rules-popup-body">
+                <div class="item-select-tip">勾选 1~4 个道具参战</div>
+                <div class="item-select-list" id="itemSelectList"></div>
+                <div class="item-select-actions">
+                    <button class="modal-btn secondary" id="itemSelectCancelBtn" type="button">取消</button>
+                    <button class="modal-btn primary" id="itemSelectConfirmBtn" type="button">确定</button>
                 </div>
             </div>
         </div>

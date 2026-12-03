@@ -6,8 +6,8 @@ import { ITEMS, normalizeEnabledItems } from './items.mjs';
 
 export const REPLAY_FORMAT = 1;
 
-const ACTION_CODES = { roll: 0, move: 1, item: 2, skip: 3, teleport: 4 };
-const ACTION_NAMES = ['roll', 'move', 'item', 'skip', 'teleport'];
+const ACTION_CODES = { roll: 0, move: 1, item: 2, skip: 3, teleport: 4, shield: 5 };
+const ACTION_NAMES = ['roll', 'move', 'item', 'skip', 'teleport', 'shield'];
 const RAW_CODE = 9;
 
 // 号位由注册表声明：既有 1~4 不能挪动，新道具只能往后追加
@@ -34,6 +34,7 @@ function buildActionTuple(action = {}) {
             return [0, action.value || 0, action.maxDice || 0, ITEM_CODES[action.item] || 0];
         case 'move':
         case 'teleport':
+        case 'shield':
             return [code, action.chessIndex || 0];
         case 'item':
             return [2, ITEM_CODES[action.item] || 0];
@@ -62,6 +63,8 @@ export function decodeReplayAction(tuple = []) {
             return { type: 'move', chessIndex: a };
         case 'teleport':
             return { type: 'teleport', chessIndex: a };
+        case 'shield':
+            return { type: 'shield', chessIndex: a };
         case 'item':
             // 未知号位返回 null，由调用方当作「这一手读不出来」跳过；绝不能降级成取消道具
             return ITEM_NAMES[a] ? { type: 'item', item: ITEM_NAMES[a] } : null;
@@ -98,7 +101,7 @@ export function encodeArchive(archive) {
         skillMode: archive.skillMode ? 1 : 0,
         startEnergy: archive.startEnergy || 0,
         maxEnergy: archive.maxEnergy || 0,
-        // 本局启用的道具集合；老档案没这个字段时按默认全开
+        // 本局启用的道具集合；老档案没这个字段时按默认前 4 个
         enabledItems: normalizeEnabledItems(archive.enabledItems),
         players: (archive.players || []).map((player) => [player.color, player.nickname, player.isAI ? 1 : 0, player.emoji || '']),
         finished: archive.finished ? 1 : 0,
@@ -122,7 +125,7 @@ export function decodeArchive(packed) {
         skillMode: Boolean(packed.skillMode),
         startEnergy: packed.startEnergy || 0,
         maxEnergy: packed.maxEnergy || 0,
-        // 旧档案没有该字段：normalize 会补成默认全开
+        // 旧档案没有该字段：normalize 会补成默认前 4 个
         enabledItems: normalizeEnabledItems(packed.enabledItems),
         players: (packed.players || []).map((player) => ({
             color: player[0],

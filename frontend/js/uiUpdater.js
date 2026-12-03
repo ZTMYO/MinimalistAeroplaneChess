@@ -96,6 +96,7 @@ class UIUpdater {
             { id: 'chatInputArea', name: '聊天输入框' },
             { id: 'polyhedralDiceDisplay', name: '多面骰子' },
             { id: 'teleportIcon', name: '传送门图标' },
+            { id: 'shieldIcon', name: '护盾图标' },
             { id: 'mysteryBoxIcon', name: '盲盒图标' }
         ];
 
@@ -370,17 +371,24 @@ class UIUpdater {
         // 传送门待选子：能传的是轨道上自己的棋子（起始区和已到终点的传不了），
         // 用的是和普通可移动棋子同一套高亮
         const teleportMode = Boolean(window.gameInstance && window.gameInstance.isTeleportMode);
+        // 护盾待选子：只能选主轨道上的己方棋子，已带盾的不能再选
+        const shieldMode = Boolean(window.gameInstance && window.gameInstance.isShieldMode);
 
         // 其余情况只有在选择棋子阶段（selecting）才显示高亮提示
-        if (!teleportMode && gameState.getGamePhase() !== 'selecting') {
+        if (!teleportMode && !shieldMode && gameState.getGamePhase() !== 'selecting') {
             return;
         }
 
         // 为可移动的棋子添加高亮
         playerChess[currentPlayer].forEach((chess, index) => {
-            const highlightable = teleportMode
-                ? chess.position !== -1 && !chess.finished
-                : this.canChessMove(currentPlayer, index, diceValue);
+            let highlightable;
+            if (shieldMode) {
+                highlightable = chess.position >= 1 && chess.position < 51 && !chess.finished && !chess.shield;
+            } else if (teleportMode) {
+                highlightable = chess.position !== -1 && !chess.finished;
+            } else {
+                highlightable = this.canChessMove(currentPlayer, index, diceValue);
+            }
             if (highlightable && chess.element) {
                 chess.element.classList.add('chess-movable');
             }

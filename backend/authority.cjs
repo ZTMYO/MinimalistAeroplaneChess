@@ -9,13 +9,13 @@
 
 const enginePromise = import('../shared/engine.mjs');
 
-const INTENT_TYPES = new Set(['roll', 'move', 'skip', 'teleport', 'item', 'debug']);
+const INTENT_TYPES = new Set(['roll', 'move', 'skip', 'teleport', 'shield', 'item', 'debug']);
 
 /** 道具骰子允许的点数上限：普通掷骰仍由服务端自己摇，客户端只有道具才能指定点数 */
 const ITEM_DICE_MAX = { 'remote-dice': 6, 'polyhedral-dice': 12 };
 
 /** 需要先激活的道具：遥控骰子等选点、传送门等选子，都不是一次动作能完成的 */
-const ITEM_ACTIVATIONS = new Set(['remote-dice', 'teleport', 'mysteryBox']);
+const ITEM_ACTIVATIONS = new Set(['remote-dice', 'teleport', 'shield', 'mysteryBox']);
 
 /** 只把白名单字段交给引擎，其余一律丢弃 */
 function sanitizeIntent(intent) {
@@ -24,6 +24,8 @@ function sanitizeIntent(intent) {
             return { type: 'move', chessIndex: Number(intent.chessIndex) };
         case 'teleport':
             return { type: 'teleport', chessIndex: Number(intent.chessIndex) };
+        case 'shield':
+            return { type: 'shield', chessIndex: Number(intent.chessIndex) };
         case 'skip':
             return { type: 'skip', reason: intent.reason === 'mysteryBox' ? 'mysteryBox' : null };
         case 'roll': {
@@ -92,7 +94,7 @@ class AuthoritySession {
         this.happy = happy;
         this.seq = 0;
         this.maxEnergy = engine.normalizeEnergyCap(maxEnergy);
-        // 本局启用的道具集合：null / 空集合都回落到默认全开
+        // 本局启用的道具集合：null / 空集合都回落到默认前 4 个
         this.enabledItems = engine.normalizeEnabledItems(enabledItems);
         this.state = engine.createState({
             players: this.colors,

@@ -44,6 +44,13 @@ class ChessPiece {
             return;
         }
 
+        // 检查是否是护盾模式（选一颗己方棋子挂盾）
+        if (window.gameInstance && window.gameInstance.isShieldMode) {
+            if (player !== this.gameState.currentPlayer) return;
+            this.handleShieldMove(player, chessIndex);
+            return;
+        }
+
         // 检查是否是传送门模式（最优先检查，避免其他逻辑干扰）
         if (window.gameInstance && window.gameInstance.isTeleportMode) {
             const chess = this.gameState.playerChess[player][chessIndex];
@@ -226,6 +233,81 @@ class ChessPiece {
 
         if (notifyServer) window.gameInstance.skillManager?.cancelItem();
         window.gameInstance.skillManager?.restoreDiceIcon();
+    }
+
+    /**
+     * 护盾选子：只认主轨道上、还没带盾的己方棋子
+     * @param {number} player - 玩家编号
+     * @param {number} chessIndex - 棋子索引
+     */
+    async handleShieldMove(player, chessIndex) {
+        const chess = this.gameState.playerChess[player] && this.gameState.playerChess[player][chessIndex];
+        if (!chess) return;
+
+        const notify = (text) => {
+            import('./skillManager.js').then(module => module.skillManager?.showNotification(text));
+        };
+        if (chess.finished || chess.position < 1 || chess.position >= 51) {
+            notify('只能选择主轨道上的棋子！');
+            return;
+        }
+        if (chess.shield) {
+            notify('该棋子已开启护盾！');
+            return;
+        }
+
+        this.exitShieldMode();
+
+        // 联机模式：只报要保护哪颗棋子，扣分与回合推进交给服务端裁决
+        if (this.gameState.isOnlineMultiplayer &&
+            window.gameInstance && window.gameInstance.multiplayerGameManager) {
+            this.gameState.setChessMoving(true);
+            window.gameInstance.multiplayerGameManager.sendIntent({ type: 'shield', chessIndex });
+            return;
+        }
+
+        await this.handleEngineShield(player, chessIndex);
+    }
+
+    /** 引擎驱动的护盾：挂盾、交回合，并回放事件流 */
+    async handleEngineShield(player, chessIndex) {
+        this.exitShieldMode();
+        this.gameState.setChessMoving(true);
+        try {
+            const { events } = engineAdapter.shield(chessIndex);
+            await enginePlayback.play(events);
+            engineAdapter.projectTo(this.gameState);
+
+            const state = engineAdapter.state;
+            if (state.phase === 'ended') {
+                this.gameState.recordGameEndTime();
+                if (window.progressDisplay) {
+                    this.gameState.saveProgressSnapshot();
+                }
+                setTimeout(() => {
+                    if (window.main && window.main.settlementModal) {
+                        window.main.settlementModal.show(state.winner);
+                    }
+                }, 1000);
+            } else {
+                this.gameState.canReroll = false;
+                this.handleMoveComplete(player);
+            }
+
+            this.uiUpdater.updateUI();
+        } catch (error) {
+            console.error('引擎拒绝本次护盾:', error);
+            import('./skillManager.js').then(module => module.skillManager?.showNotification(error.message));
+            engineAdapter.projectTo(this.gameState);
+            this.uiUpdater.updateUI();
+        } finally {
+            this.gameState.setChessMoving(false);
+        }
+    }
+
+    /** 退出护盾选子模式 */
+    exitShieldMode({ notifyServer = false } = {}) {
+        window.gameInstance?.skillManager?.exitShieldMode({ notifyServer });
     }
 
     /**

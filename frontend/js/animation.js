@@ -314,6 +314,17 @@ class Animation {
     }
 
     /**
+     * 盾牌图案始终屏幕朝下：把棋子与棋盘的总旋转量取反写进 CSS 变量。
+     * @param {object} chess - 棋子数据（需带 element）
+     * @param {number} totalRotation - 棋子相对棋盘的旋转角度（baseRotation + positionRotation）
+     */
+    syncShieldRotation(chess, totalRotation) {
+        if (!chess || !chess.element) return;
+        const screenRotation = totalRotation + this.getRotationOffset();
+        chess.element.style.setProperty('--chess-shield-rotation', `${-screenRotation}deg`);
+    }
+
+    /**
      * 更新棋子阴影方向，使其在屏幕上始终朝下
      * @param {number} player - 玩家编号
      * @param {number} chessIndex - 棋子索引
@@ -381,7 +392,12 @@ class Animation {
                 
                 // 获取基于位置的旋转角度
                 const positionRotation = this.utils.getChessRotationAtPosition(chess.position);
-                const rotationOffset = this.getRotationOffset();
+
+                // 刷新重连也走这里，顺手补上护盾外观
+                if (chess.element) {
+                    chess.element.classList.toggle('chess-shield', Boolean(chess.shield));
+                }
+                this.syncShieldRotation(chess, baseRotation + positionRotation);
 
                 // 计算叠加偏移
                 const stackOffset = this.calculateStackOffset(player, chessIndex, chess.position);
@@ -594,6 +610,16 @@ class Animation {
                 const chess = pieces[i];
                 if (!chess || !chess.element) continue;
                 const stacked = (countAt.get(`${player}:${chess.position}`) || 0) > 1;
+                // 护盾外观随棋面同步：只切类名，颜色交给 CSS
+                const shielded = Boolean(chess.shield);
+                if (shielded !== chess.element.classList.contains('chess-shield')) {
+                    chess.element.classList.toggle('chess-shield', shielded);
+                }
+                // 拐角处棋子本身是转过的，带盾时对齐盾牌朝向
+                if (shielded) {
+                    const baseRotation = { 1: 180, 2: 270, 3: 0, 4: 90 }[player] || 0;
+                    this.syncShieldRotation(chess, baseRotation + this.utils.getChessRotationAtPosition(chess.position));
+                }
                 // 只碰「现在是叠子」和「还挂着旧样式」的棋子，其余不动，免得打断正在跑的动画
                 if (stacked || chess.element.classList.contains('chess-stacked')) {
                     this.updateChessPosition(player, i, null, true);

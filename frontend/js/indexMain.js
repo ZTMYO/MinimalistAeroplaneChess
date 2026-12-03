@@ -4,7 +4,8 @@ import { MultiplayerManager } from './multiplayerManager.js';
 import { nicknameGenerator } from './nicknameGenerator.js';
 import { audioManager } from './audioManager.js';
 import { resetTitlesViews } from './titlesGallery.js';
-import { ITEM_BY_ID } from '../../shared/items.mjs';
+import { DEFAULT_ENABLED_ITEMS, ITEM_BY_ID, ITEMS_IN_ORDER, MAX_ENABLED_ITEMS, normalizeEnabledItems } from '../../shared/items.mjs';
+import { itemIconSvg } from './itemCatalog.js';
 import './theme.js';
 window.audioManager = audioManager;
 
@@ -282,6 +283,13 @@ class PlayerSetup {
         this.botDifficulties = new Map();
         this.aiConfigInitialized = false;
         this.selectedPieceCount = 4;
+        this.enabledItems = {
+            ai: DEFAULT_ENABLED_ITEMS.slice(),
+            local: DEFAULT_ENABLED_ITEMS.slice(),
+            online: DEFAULT_ENABLED_ITEMS.slice()
+        };
+        this.itemSelectPrefix = null;
+        this.itemSelectDraft = null;
         this.currentMode = null;
         this.init();
     }
@@ -290,6 +298,7 @@ class PlayerSetup {
         this.setupModeSelection();
         this.setupLocalMultiplayerConfig();
         this.setupInitialEnergySliders();
+        this.setupItemSelectModal();
     }
 
     /* 起手积分与积分上限滑块：勾了道具模式才露出来。
@@ -433,6 +442,104 @@ class PlayerSetup {
             slider.dispatchEvent(new Event('input'));
         }
         document.getElementById(checkboxId)?.dispatchEvent(new Event('change'));
+    }
+
+    setupItemSelectModal() {
+        const modal = document.getElementById('itemSelectModal');
+        const list = document.getElementById('itemSelectList');
+        if (!modal || !list) return;
+
+        list.innerHTML = ITEMS_IN_ORDER.map((item) => `
+            <div class="item-select-row" data-item="${item.id}">
+                <span class="item-select-icon">${itemIconSvg(item.id)}</span>
+                <span class="item-select-name">${item.name}</span>
+                <span class="item-select-cost">${item.cost} 积分</span>
+            </div>`).join('');
+
+        list.addEventListener('click', (event) => {
+            const row = event.target.closest('.item-select-row');
+            if (row) this.toggleItemSelect(row.dataset.item);
+        });
+        const itemSelectSyncers = [];
+        document.getElementById('itemSelectConfirmBtn')?.addEventListener('click', () => this.confirmItemSelect());
+        document.getElementById('itemSelectCloseBtn')?.addEventListener('click', () => this.hideItemSelectModal());
+        document.getElementById('itemSelectCancelBtn')?.addEventListener('click', () => this.hideItemSelectModal());
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) this.hideItemSelectModal();
+        });
+
+        [['ai', 'aiSkillModeCheckbox'], ['local', 'localSkillModeCheckbox'], ['online', 'skillModeCheckbox']].forEach(([prefix, checkboxId]) => {
+            const row = document.getElementById(`${prefix}ItemSelect`);
+            const checkbox = document.getElementById(checkboxId);
+            const syncVisible = () => {
+                if (row) row.style.display = checkbox && checkbox.checked ? 'block' : 'none';
+            };
+            checkbox?.addEventListener('change', syncVisible);
+            syncVisible();
+            itemSelectSyncers.push(syncVisible);
+            document.getElementById(`${prefix}ItemSelectBtn`)?.addEventListener('click', () => this.showItemSelectModal(prefix));
+        });
+
+        window.syncItemSelectRows = () => itemSelectSyncers.forEach((sync) => sync());
+    }
+
+    getItemSelection(prefix) {
+        const selected = this.enabledItems && this.enabledItems[prefix];
+        return selected ? [...selected] : DEFAULT_ENABLED_ITEMS.slice();
+    }
+
+    setItemSelection(prefix, enabledItems) {
+        if (!this.enabledItems) this.enabledItems = {};
+        this.enabledItems[prefix] = normalizeEnabledItems(enabledItems);
+        return this.enabledItems[prefix];
+    }
+
+    toggleItemSelect(itemId) {
+        if (!this.itemSelectDraft || !itemId) return;
+        if (this.itemSelectDraft.has(itemId)) {
+            if (this.itemSelectDraft.size <= 1) return;
+            this.itemSelectDraft.delete(itemId);
+        } else {
+            if (this.itemSelectDraft.size >= MAX_ENABLED_ITEMS) return;
+            this.itemSelectDraft.add(itemId);
+        }
+        this.renderItemSelectRows();
+    }
+
+    renderItemSelectRows() {
+        const list = document.getElementById('itemSelectList');
+        if (!list || !this.itemSelectDraft) return;
+        list.querySelectorAll('.item-select-row').forEach((row) => {
+            row.classList.toggle('selected', this.itemSelectDraft.has(row.dataset.item));
+        });
+    }
+
+    showItemSelectModal(prefix) {
+        const modal = document.getElementById('itemSelectModal');
+        const list = document.getElementById('itemSelectList');
+        if (!modal || !list) return;
+        this.itemSelectPrefix = prefix;
+        this.itemSelectDraft = new Set(this.getItemSelection(prefix));
+        this.renderItemSelectRows();
+        modal.style.display = 'flex';
+    }
+
+    hideItemSelectModal() {
+        this.itemSelectPrefix = null;
+        this.itemSelectDraft = null;
+        const modal = document.getElementById('itemSelectModal');
+        if (modal) modal.style.display = 'none';
+    }
+
+    confirmItemSelect() {
+        const prefix = this.itemSelectPrefix;
+        if (!prefix || !this.itemSelectDraft) return;
+        const checked = ITEMS_IN_ORDER.map((item) => item.id).filter((id) => this.itemSelectDraft.has(id));
+        const selected = this.setItemSelection(prefix, checked);
+        if (prefix === 'online') {
+            window.multiplayerManager?.setEnabledItems(selected);
+        }
+        this.hideItemSelectModal();
     }
 
     // 设置AI玩家配置
@@ -1917,7 +2024,8 @@ class PlayerSetup {
             skillMode: skillMode,
             happyMode: happyMode,
             initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox'),
-            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox')
+            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox'),
+            enabledItems: this.getItemSelection('ai')
         };
 
         console.log('游戏配置:', gameConfig);
@@ -1963,6 +2071,7 @@ class PlayerSetup {
             happyMode: happyMode,
             initialEnergy: this.readInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox'),
             maxEnergy: this.readMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox'),
+            enabledItems: this.getItemSelection('local'),
             players: this.localMultiplayerConfig.players.map(player => ({
                 id: player.id,
                 name: player.name.trim(),
@@ -2020,7 +2129,8 @@ class PlayerSetup {
             skillMode: checked('aiSkillModeCheckbox'),
             happyMode: checked('aiHappyModeCheckbox'),
             initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox'),
-            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox')
+            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox'),
+            enabledItems: this.getItemSelection('ai')
         };
     }
 
@@ -2044,7 +2154,8 @@ class PlayerSetup {
             skillMode: checked('localSkillModeCheckbox'),
             happyMode: checked('localHappyModeCheckbox'),
             initialEnergy: this.readInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox'),
-            maxEnergy: this.readMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox')
+            maxEnergy: this.readMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox'),
+            enabledItems: this.getItemSelection('local')
         };
     }
 
@@ -2133,6 +2244,8 @@ class PlayerSetup {
                     }
                 }
 
+                this.setItemSelection('ai', config.enabledItems);
+
             } catch (error) {
                 console.error('恢复AI配置失败:', error);
             }
@@ -2214,6 +2327,8 @@ class PlayerSetup {
                         happyModeCheckbox.checked = config.happyMode;
                     }
                 }
+
+                this.setItemSelection('local', config.enabledItems);
 
             } catch (error) {
                 console.error('恢复本地多人配置失败:', error);

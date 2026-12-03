@@ -173,7 +173,9 @@
                             <circle cx="16.5" cy="16.5" r="14" fill="none" stroke="currentColor" stroke-width="3" />
                             <circle cx="16.5" cy="16.5" r="13" fill="currentColor" class="chess-fill" />
                             <!-- 飞机中心图案 -->
-                            <path class="chess-airplane" d="M599.06048 831.309824l12.106752-193.404928 372.860928 184.430592L984.02816 710.206464 617.906176 367.33952 617.906176 151.638016c0-56.974336-46.188544-143.064064-103.158784-143.064064-56.974336 0-103.158784 86.089728-103.158784 143.064064L411.588608 367.33952 45.461504 710.206464l0 112.129024 366.660608-184.430592 14.999552 209.27488c0 5.05344 0.594944 9.892864 1.124352 14.749696l-66.591744 60.348416 0 66.587648 153.986048-50.879488 2.43712-0.80896 147.439616 51.688448 0-66.587648-68.758528-62.253056L599.06048 831.309824z" fill="white" transform="translate(16.5, 16.5) rotate(90) scale(0.018) translate(-512, -512)" />
+                            <path class="chess-airplane" d="M599.06048 831.309824l12.106752-193.404928 372.860928 184.430592L984.02816 710.206464 617.906176 367.33952 617.906176 151.638016c0-56.974336-46.188544-143.064064-103.158784-143.064064-56.974336 0-103.158784 86.089728-103.158784 143.064064L411.588608 367.33952 45.461504 710.206464l0 112.129024 366.660608-184.430592 14.999552 209.27488c0 5.05344 0.594944 9.892864 1.124352 14.749696l-66.591744 60.348416 0 66.587648 153.986048-50.879488 2.43712-0.80896 147.439616 51.688448 0-66.587648-68.758528-62.253056L599.06048 831.309824z" style="fill: var(--chess-airplane-fill, #ffffff); opacity: var(--airplane-opacity, 0.5);" transform="translate(16.5, 16.5) rotate(90) scale(0.018) translate(-512, -512)" />
+                            <!-- 护盾中心图案：带盾时替换飞机，颜色保持棋子原有的白色 -->
+                            <path class="chess-shield-icon" d="M12 2.5 4.5 5.2v5.9c0 4.7 3.2 9.1 7.5 10.4 4.3-1.3 7.5-5.7 7.5-10.4V5.2L12 2.5z" style="fill: #ffffff; opacity: var(--chess-shield-icon-opacity, 0); filter: drop-shadow(0.3px 0.3px 0.3px rgba(66, 66, 66, 0.6));" transform="translate(16.5, 16.5) rotate(180) scale(0.85) translate(-12, -12)" />
                         </g>
 
                         <!-- 勾号图案（到达终点） -->
@@ -886,6 +888,12 @@
                                         <p><strong>4.遥控骰子</strong></p>
                                         <p class="beat-detail">消耗 <span class="energy-value-text">70</span> 积分，可指定 <span class="dice-special">1~6</span> 任意点数。</p>
                                         <p class="beat-detail">与多面骰子相同，不参与 <span class="consecutive-bonus">[连投奖励]</span>，也不计入 <span class="consecutive-bonus">[连投惩罚]</span>。</p>
+                                    </div>
+
+                                    <div class="sub-content-item props-sub-item">
+                                        <p><strong>5.护盾</strong></p>
+                                        <p class="beat-detail">消耗 <span class="energy-value-text">40</span> 积分，为己方一颗主轨道上的棋子开启护盾，本回合结束。</p>
+                                        <p class="beat-detail">带盾棋子对敌方等同 <span class="stack-text">[叠子]</span>：越过会被弹回，正好停上则同归于尽；护盾只挡敌人，自己人可以正常叠上去。</p>
                                     </div>
                                 </div>
                             </div>

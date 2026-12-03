@@ -147,7 +147,7 @@ export function createState({
         skillMode,
         // 本局积分上限（道具模式可配置）：前后端与回放都按它夹紧
         maxEnergy: energyCap,
-        // 本局启用的道具集合（默认全开）：引擎只接受集合内的道具
+        // 本局启用的道具集合（默认前 4 个）：引擎只接受集合内的道具
         enabledItems: normalizeEnabledItems(enabledItems),
         players: {},
         energy: {},
@@ -155,7 +155,7 @@ export function createState({
     for (const id of players) {
         state.players[id] = {
             id,
-            chesses: Array.from({ length: piecesPerPlayer }, () => ({ pos: BASE, finished: false })),
+            chesses: Array.from({ length: piecesPerPlayer }, () => ({ pos: BASE, finished: false, shield: false })),
             totalDistance: 0,
             defeats: 0,
         };
@@ -189,6 +189,30 @@ function stackAtCell(state, cell) {
         if (cells.length >= 2) return { player: id, cell, cells, count: cells.length };
     }
     return null;
+}
+
+/**
+ * 某格上带护盾的敌方棋子：护盾对敌人等同[叠子]，但只挡别人、不挡自己人。
+ * 只有一颗棋子能带盾，因此返回的就是那颗棋子。
+ */
+function shieldAtCell(state, cell, byPlayer) {
+    if (cell === null || cell === LAUNCH || cell === HOME) return null;
+    for (const id of state.order) {
+        if (id === byPlayer) continue;
+        const chesses = state.players[id].chesses;
+        for (let index = 0; index < chesses.length; index++) {
+            const chess = chesses[index];
+            if (!chess.shield || chess.finished || chess.pos === BASE) continue;
+            if (cellOf(id, chess.pos) === cell) return { player: id, index, cell };
+        }
+    }
+    return null;
+}
+
+/** 摘掉某颗棋子的护盾（移动、被弹开、同归于尽时都要收掉） */
+function clearShield(state, player, index) {
+    const chess = state.players[player] && state.players[player].chesses[index];
+    if (chess && chess.shield) chess.shield = false;
 }
 
 function enemyAtCell(state, cell, excludePlayer) {
@@ -236,6 +260,8 @@ function sendHome(state, player, index) {
     const chess = state.players[player].chesses[index];
     chess.pos = BASE;
     chess.finished = false;
+    // 被送回基地的棋子，护盾一并消失
+    chess.shield = false;
 }
 
 /** 传送门可选落点：空位，按距离由近到远 */
@@ -362,6 +388,13 @@ function happyCollision(state, player, index, events) {
 
         const fromRel = state.players[player].chesses[index].pos;
         if (walk(state, player, index, { fromRel, forward: steps, back: 0 }, events)) return;
+
+        // 奖励步数走完恰好落在敌方护盾上：同归于尽（欢乐模式下护盾照常生效）
+        const landedShield = shieldAtCell(state, cellOf(player, state.players[player].chesses[index].pos), player);
+        if (landedShield) {
+            shieldCrash(state, player, index, landedShield, events);
+            return;
+        }
     }
 }
 
@@ -384,22 +417,43 @@ function opponentStackAtCross(state, player) {
     return stack && stack.player === OPPOSITE[player] ? stack : null;
 }
 
-function stackInMovePath(state, player, fromRel, steps) {
+/**
+ * 行进路径上最近的敌方阻挡物。[叠子]与[护盾]规则一致，都按「越过程度」结算；
+ * happy 模式下叠子不阻挡，因此只查护盾。
+ */
+function stackInMovePath(state, player, fromRel, steps, { onlyShield = false } = {}) {
     if (fromRel < LAUNCH || fromRel >= RUNWAY_START) return null;
     for (let step = 1; step <= steps; step++) {
         const rel = fromRel + step;
         if (rel > 50) break;
-        const stack = stackAtCell(state, cellOf(player, rel));
-        if (stack && stack.player !== player) {
+        const cell = cellOf(player, rel);
+        if (!onlyShield) {
+            const stack = stackAtCell(state, cell);
+            if (stack && stack.player !== player) {
+                return {
+                    rel,
+                    cell,
+                    distance: step,
+                    remaining: steps - step,
+                    isExactHit: step === steps,
+                    needsBounce: step < steps,
+                    player: stack.player,
+                    cells: stack.cells,
+                };
+            }
+        }
+        const shield = shieldAtCell(state, cell, player);
+        if (shield) {
             return {
                 rel,
-                cell: cellOf(player, rel),
+                cell,
                 distance: step,
                 remaining: steps - step,
                 isExactHit: step === steps,
                 needsBounce: step < steps,
-                player: stack.player,
-                cells: stack.cells,
+                player: shield.player,
+                cells: [{ player: shield.player, index: shield.index }],
+                shield: true,
             };
         }
     }
@@ -411,13 +465,16 @@ function stackInJumpPath(state, player, fromRel, toRel) {
     const lo = Math.min(fromRel, toRel);
     const hi = Math.max(fromRel, toRel);
     for (let rel = lo + 1; rel < hi; rel++) {
-        const stack = stackAtCell(state, cellOf(player, rel));
-        if (stack && stack.player !== player) return { rel, cell: cellOf(player, rel), player: stack.player };
+        const cell = cellOf(player, rel);
+        const stack = stackAtCell(state, cell);
+        if (stack && stack.player !== player) return { rel, cell, player: stack.player };
+        const shield = shieldAtCell(state, cell, player);
+        if (shield) return { rel, cell, player: shield.player, shield: true };
     }
     return null;
 }
 
-function walk(state, player, index, { fromRel, forward, back, bounceReason = null, blocker = null }, events) {
+function walk(state, player, index, { fromRel, forward, back, bounceReason = null, blocker = null, blockerShield = false }, events) {
     const chess = state.players[player].chesses[index];
     const path = [];
     let rel = fromRel;
@@ -435,13 +492,40 @@ function walk(state, player, index, { fromRel, forward, back, bounceReason = nul
     }
 
     chess.pos = rel;
-    events.push({ type: 'walk', player, chess: index, from: fromRel, to: rel, path, bounced: back > 0, bounceReason, bounceSteps: back, blocker });
+    events.push({ type: 'walk', player, chess: index, from: fromRel, to: rel, path, bounced: back > 0, bounceReason, bounceSteps: back, blocker, shield: blockerShield });
 
     if (finished) {
         chess.finished = true;
+        // 抵达终点的棋子不再参与棋盘交互，护盾随之作废
+        chess.shield = false;
         events.push({ type: 'finish', player, chess: index });
     }
     return finished;
+}
+
+/** 敌方停在护盾格上：护盾与来者同归于尽，积分口径与撞上[叠子]一致 */
+function shieldCrash(state, player, index, target, events) {
+    const victimChess = state.players[target.player].chesses[target.index];
+    const victimPos = victimChess.pos;
+    let reward = 0;
+    let gain = 0;
+    // 欢乐模式没有击败积分；遥控骰子撞的也不给分（与常规击败同一口径）
+    if (!state.happy && state.diceItem !== 'remote-dice') {
+        reward = beatReward(state, victimPos);
+        gain = grantEnergy(state, player, reward);
+    }
+    sendHome(state, player, index);
+    sendHome(state, target.player, target.index);
+    events.push({
+        type: 'collide',
+        player,
+        targetPlayer: target.player,
+        cell: target.cell,
+        chesses: [{ player: target.player, index: target.index }],
+        reward,
+        energy: gain,
+        shield: true,
+    });
 }
 
 function resolveMove(state, player, index, events) {
@@ -457,9 +541,12 @@ function resolveMove(state, player, index, events) {
     }
 
     const fromRel = chess.pos;
+    // 自己移动这颗棋子的那一刻，护盾就失效了（护盾是「钉在原地」的防守道具）
+    if (chess.shield) chess.shield = false;
     state.players[player].totalDistance += dice;
 
-    const stack = state.happy ? null : stackInMovePath(state, player, fromRel, dice);
+    // 欢乐模式下[叠子]不阻挡，但[护盾]照常生效，因此这里只查护盾
+    const stack = stackInMovePath(state, player, fromRel, dice, { onlyShield: state.happy });
     const stackCrash = Boolean(stack && stack.isExactHit);
     const stackBounce = Boolean(stack && stack.needsBounce);
     // 欢乐模式不做终点反弹，超出就停在终点
@@ -474,9 +561,10 @@ function resolveMove(state, player, index, events) {
     if (stackBounce) back = Math.min(stack.remaining, fromRel + forward - LAUNCH);
     else if (overshoot) back = overshoot;
 
-    const bounceReason = stackBounce ? 'stack' : (overshoot ? 'overshoot' : null);
+    const bounceReason = stackBounce ? (stack.shield ? 'shield' : 'stack') : (overshoot ? 'overshoot' : null);
     const blocker = stackBounce ? stack.player : null;
-    const finished = walk(state, player, index, { fromRel, forward, back, bounceReason, blocker }, events);
+    const blockerShield = Boolean(stackBounce && stack.shield);
+    const finished = walk(state, player, index, { fromRel, forward, back, bounceReason, blocker, blockerShield }, events);
     if (finished) {
         if (state.players[player].chesses.every((c) => c.finished)) state.winner = player;
         return;
@@ -487,7 +575,7 @@ function resolveMove(state, player, index, events) {
         // 遥控骰子撞的同样不给分，和单颗击败一致；累计值另记一份未截断的 reward 供显示
         let gain = 0;
         let reward = 0;
-        if (state.diceItem !== 'remote-dice') {
+        if (!state.happy && state.diceItem !== 'remote-dice') {
             for (const victim of stack.cells) {
                 const victimPos = state.players[victim.player].chesses[victim.index].pos;
                 const each = beatReward(state, victimPos);
@@ -497,13 +585,28 @@ function resolveMove(state, player, index, events) {
         }
         sendHome(state, player, index);
         for (const victim of stack.cells) sendHome(state, victim.player, victim.index);
-        events.push({ type: 'collide', player, targetPlayer: stack.player, cell: stack.cell, chesses: stack.cells, reward, energy: gain });
+        events.push({ type: 'collide', player, targetPlayer: stack.player, cell: stack.cell, chesses: stack.cells, reward, energy: gain, shield: Boolean(stack.shield) });
         return;
     }
 
     if (stackBounce || overshoot) {
+        // 挡下一次反弹后护盾消失
+        if (stackBounce && stack.shield) clearShield(state, stack.player, stack.cells[0].index);
+        // 回退/超点后恰好停在别的敌方护盾上：同归于尽
+        const landedShield = shieldAtCell(state, cellOf(player, chess.pos), player);
+        if (landedShield) {
+            shieldCrash(state, player, index, landedShield, events);
+            return;
+        }
         if (state.happy) happyCollision(state, player, index, events);
         else beatAtCell(state, cellOf(player, chess.pos), player, events);
+        return;
+    }
+
+    // 终点通道里没有护盾，正常落点只需覆盖主轨道这一种情况
+    const landingShield = shieldAtCell(state, cellOf(player, chess.pos), player);
+    if (landingShield) {
+        shieldCrash(state, player, index, landingShield, events);
         return;
     }
 
@@ -567,7 +670,7 @@ function jump(state, player, index, targetRel, events) {
 
     const inPath = stackInJumpPath(state, player, fromRel, targetRel);
     if (inPath) {
-        events.push({ type: 'blocked', reason: 'jump-stack-in-path', player, chess: index, cell: inPath.cell, targetPlayer: inPath.player });
+        events.push({ type: 'blocked', reason: inPath.shield ? 'jump-shield-in-path' : 'jump-stack-in-path', player, chess: index, cell: inPath.cell, targetPlayer: inPath.player });
         beatAtCell(state, fromCell, player, events);
         return;
     }
@@ -575,6 +678,14 @@ function jump(state, player, index, targetRel, events) {
     const targetStack = stackAtCell(state, targetCell);
     if (targetStack && targetStack.player !== player) {
         events.push({ type: 'blocked', reason: 'jump-target-stack', player, chess: index, cell: targetCell, targetPlayer: targetStack.player });
+        beatAtCell(state, fromCell, player, events);
+        return;
+    }
+
+    // 护盾的落点同样挡人（不会同归于尽，因为这只棋子根本没跳过去）
+    const targetShield = shieldAtCell(state, targetCell, player);
+    if (targetShield) {
+        events.push({ type: 'blocked', reason: 'jump-target-shield', player, chess: index, cell: targetCell, targetPlayer: targetShield.player });
         beatAtCell(state, fromCell, player, events);
         return;
     }
@@ -604,6 +715,13 @@ function fly(state, player, index, targetRel, events) {
             events.push({ type: 'collide', player, targetPlayer: targetStack.player, cell: targetCell, chesses: targetStack.cells });
             return;
         }
+    }
+
+    // 落在敌方护盾上：与撞叠子同归于尽（欢乐模式同样生效）
+    const targetShield = shieldAtCell(state, targetCell, player);
+    if (targetShield) {
+        shieldCrash(state, player, index, targetShield, events);
+        return;
     }
 
     events.push({ type: 'fly', player, chess: index, from: fromRel, to: targetRel, path: [fromRel, targetRel] });
@@ -850,8 +968,33 @@ export function apply(state, playerId, action, rng = Math.random) {
 
         const from = chess.pos;
         if (to > from) next.players[playerId].totalDistance += to - from;
+        // 被传送也是「移动了这颗棋子」，钉在原地的护盾不再生效
+        chess.shield = false;
         chess.pos = to;
         events.push({ type: 'teleport', player: playerId, chess: index, from, to });
+        endTurn(next, events);
+        return { state: next, events };
+    }
+
+    if (action.type === 'shield') {
+        requireTurnIn(next, playerId, ['rolling', 'selecting']);
+        const index = action.chessIndex;
+        const chess = next.players[playerId].chesses[index];
+        if (!chess) throw new Error(`棋子 ${index} 不存在`);
+        // 护盾要落在主轨道上才有意义：基地、起飞点、终点通道与已完成的棋子都不能选
+        if (chess.finished || chess.pos === BASE || chess.pos === LAUNCH) {
+            throw new Error('基地或已完成的棋子无法开启护盾');
+        }
+        if (chess.pos >= RUNWAY_START) throw new Error('终点通道内的棋子无法开启护盾');
+        if (chess.shield) throw new Error('该棋子已开启护盾');
+        // 护盾同样先买后用
+        if (next.pendingItem?.item !== 'shield' || next.pendingItem.player !== playerId) {
+            throw new Error('护盾尚未激活');
+        }
+        next.pendingItem = null;
+        chess.shield = true;
+        events.push({ type: 'shield', player: playerId, chess: index, cell: cellOf(playerId, chess.pos) });
+        // 上盾要交出一回合：这颗棋子钉在原地，换来对敌方的阻挡
         endTurn(next, events);
         return { state: next, events };
     }
@@ -937,6 +1080,8 @@ export function toSnapshot(state, { gameSessionId = null, seq = 0, events = [], 
         playerChess[id] = state.players[id].chesses.map((chess) => ({
             position: chess.pos,
             finished: chess.finished,
+            // 护盾是棋面的一部分：刷新、观战、回放都靠它还原外观
+            shield: Boolean(chess.shield),
         }));
         defeats[id] = state.players[id].defeats;
         totalDistance[id] = state.players[id].totalDistance;

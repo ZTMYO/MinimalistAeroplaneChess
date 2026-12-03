@@ -335,10 +335,10 @@ class GameInfo {
                 return this.formatThreeSixesPenalty(player);
 
             case 'stack_collision':
-                return this.formatStackCollision(player, data.targetPlayer, data.position);
+                return this.formatStackCollision(player, data.targetPlayer, data.position, data.kind);
 
             case 'stack_block':
-                return this.formatStackBlock(player, data.targetPlayer, data.position);
+                return this.formatStackBlock(player, data.targetPlayer, data.position, data.kind);
 
             case 'no_movable_chess':
                 return this.formatNoMovableChess(player, data.diceValue);
@@ -571,27 +571,29 @@ class GameInfo {
         return `${playerSpan}${skillSpan}${this._teleportDistanceSpan(data.fromPosition, data.toPosition)}`;
     }
 
-    // 格式化叠子碰撞消息
-    formatStackCollision(player, targetPlayer, position) {
+    // 格式化叠子/护盾碰撞消息
+    formatStackCollision(player, targetPlayer, position, kind = 'stack') {
         const playerName = this.getPlayerName(player);
         const targetPlayerName = this.getPlayerName(targetPlayer);
         const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
         const actionSpan = `<span class="action-text"> 与 </span>`;
         const targetSpan = `<span class="player-text player-${targetPlayer}">${targetPlayerName}</span>`;
         const deSpan = `<span class="action-text"> 的</span>`;
-        const stackTextSpan = `<span class="stack-text"> [叠子] </span>`;
-        const collisionSpan = `<span class="action-text">发生碰撞，双方碰撞的棋子返回起点</span>`;
+        const stackTextSpan = `<span class="stack-text"> [${kind === 'shield' ? '护盾' : '叠子'}] </span>`;
+        const collisionSpan = kind === 'shield'
+            ? `<span class="action-text">撞上，双方同归于尽，棋子返回起点</span>`
+            : `<span class="action-text">发生碰撞，双方碰撞的棋子返回起点</span>`;
 
         return `${playerSpan}${actionSpan}${targetSpan}${deSpan}${stackTextSpan}${collisionSpan}`;
     }
 
-    // 格式化叠子阻挡消息
-    formatStackBlock(player, targetPlayer, position) {
+    // 格式化叠子/护盾阻挡消息
+    formatStackBlock(player, targetPlayer, position, kind = 'stack') {
         const playerName = this.getPlayerName(player);
         const targetPlayerName = this.getPlayerName(targetPlayer);
         const targetSpan = `<span class="player-text player-${targetPlayer}">${targetPlayerName}</span>`;
         const actionSpan1 = `<span class="action-text"> 的</span>`;
-        const stackSpan = `<span class="stack-text"> [叠子] </span>`;
+        const stackSpan = `<span class="stack-text"> [${kind === 'shield' ? '护盾' : '叠子'}] </span>`;
         const actionSpan2 = `<span class="action-text"> 挡住了 </span>`;
         const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
         const blockSpan = `<span class="action-text"> 的去路</span>`;
@@ -852,21 +854,21 @@ class GameInfo {
         }, skipSync);
     }
 
-    // 便捷方法：添加叠子碰撞信息
-    addStackCollision(player, targetPlayer, skipSync = false) {
+    // 便捷方法：添加叠子/护盾碰撞信息
+    addStackCollision(player, targetPlayer, skipSync = false, kind = 'stack') {
         this.addMessage({
             type: 'stack_collision',
             player: player,
-            data: { targetPlayer }
+            data: { targetPlayer, kind }
         }, skipSync);
     }
 
-    // 便捷方法：添加叠子阻挡信息
-    addStackBlock(player, targetPlayer, skipSync = false) {
+    // 便捷方法：添加叠子/护盾阻挡信息
+    addStackBlock(player, targetPlayer, skipSync = false, kind = 'stack') {
         this.addMessage({
             type: 'stack_block',
             player: player,
-            data: { targetPlayer }
+            data: { targetPlayer, kind }
         }, skipSync);
     }
 

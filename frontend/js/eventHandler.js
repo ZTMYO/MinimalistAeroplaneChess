@@ -178,6 +178,19 @@ class EventHandler {
     // 处理骰子点击
     async handleDiceClick() {
         try {
+            // 检查是否在护盾模式，如果是则取消护盾
+            if (window.gameInstance && window.gameInstance.isShieldMode) {
+                // 与传送门一致：本机恢复骰子图标，联机时同时通知其他客户端收起，
+                // 并把撤销同步给服务端（否则刷新后护盾图标会被权威快照又点亮）
+                window.gameInstance.chessPiece?.exitShieldMode({ notifyServer: true });
+                gameState.setGamePhase('rolling');
+                gameState.setDiceValue(0);
+                if (window.gameInstance.skillManager) {
+                    window.gameInstance.skillManager.showNotification('已取消护盾');
+                }
+                return;
+            }
+
             // 检查是否在传送门模式，如果是则取消传送门
             if (window.gameInstance && window.gameInstance.isTeleportMode) {
                 console.log('[传送门] 用户点击骰子，取消传送门模式');
@@ -441,9 +454,9 @@ class EventHandler {
                 return;
             }
 
-            // 检查游戏阶段。传送门是本地占位出来的选子态（阶段可能被快照冲回 rolling），
-            // onChessClick 会优先认传送门模式，这里同样放行
-            if (gamePhase !== 'selecting' && !window.gameInstance?.isTeleportMode) {
+            // 检查游戏阶段。传送门/护盾是本地占位出来的选子态（阶段可能被快照冲回 rolling），
+            // onChessClick 会优先认这两个模式，这里同样放行
+            if (gamePhase !== 'selecting' && !window.gameInstance?.isTeleportMode && !window.gameInstance?.isShieldMode) {
                 return;
             }
 
@@ -973,6 +986,7 @@ class EventHandler {
             this.hiddenSkillIcons = {};
 
             const teleportIcon = document.getElementById('teleportIcon');
+            const shieldIcon = document.getElementById('shieldIcon');
             const polyhedralDiceDisplay = document.getElementById('polyhedralDiceDisplay');
             const mysteryBoxIcon = document.getElementById('mysteryBoxIcon');
             const energyGainText = document.getElementById('energyGainText');
@@ -988,6 +1002,10 @@ class EventHandler {
                 }
                 // 无论是否记录，都要隐藏图标
                 teleportIcon.style.display = 'none';
+            }
+            // 护盾图标同理：选子期间它占着骰子位置，聊天时要先让位
+            if (shieldIcon && shieldIcon.style.display !== 'none' && getComputedStyle(shieldIcon).display !== 'none') {
+                shieldIcon.style.display = 'none';
             }
             if (polyhedralDiceDisplay && polyhedralDiceDisplay.style.display !== 'none' && getComputedStyle(polyhedralDiceDisplay).display !== 'none') {
                 this.hiddenSkillIcons.polyhedralDiceDisplay = true;
@@ -1030,6 +1048,7 @@ class EventHandler {
 
             // 获取道具图标元素
             const teleportIcon = document.getElementById('teleportIcon');
+            const shieldIcon = document.getElementById('shieldIcon');
             const polyhedralDiceDisplay = document.getElementById('polyhedralDiceDisplay');
             const mysteryBoxIcon = document.getElementById('mysteryBoxIcon');
             const energyGainText = document.getElementById('energyGainText');
@@ -1041,10 +1060,10 @@ class EventHandler {
             // 恢复被隐藏的道具图标，或检查新出现的道具图标
             let hasSkillIcon = false;
 
-            // 传送门图标、多面骰子牌、选点面板交由 skillManager 按权威状态统一重画
+            // 传送门 / 护盾图标、多面骰子牌、选点面板交由 skillManager 按权威状态统一重画
             const skillManager = this.gameInstance && this.gameInstance.skillManager;
             skillManager?.refreshItemVisuals?.();
-            [teleportIcon, polyhedralDiceDisplay, diceSelectionPanel].forEach((element) => {
+            [teleportIcon, shieldIcon, polyhedralDiceDisplay, diceSelectionPanel].forEach((element) => {
                 if (!element) return;
                 delete element.dataset.shouldShow;
                 if (window.getComputedStyle(element).display !== 'none') hasSkillIcon = true;
