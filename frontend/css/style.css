@@ -1941,6 +1941,31 @@ use[href="#checkmark"] {
     --airplane-opacity: 1;
 }
 
+.drone-piece {
+    --airplane-opacity: 0;
+    --chess-drone-icon-opacity: 0.5;
+    color: var(--drone-color);
+    cursor: pointer;
+    filter: drop-shadow(0 1px 0.5px var(--shadow-2));
+}
+
+#board-svg use[href="#chess"].drone-piece {
+    stroke: var(--drone-border);
+}
+
+#board-svg use[href="#chess"].drone-piece .chess-fill {
+    fill: var(--drone-fill);
+}
+
+.chess-drone-icon {
+    transition: opacity 0.3s ease-in-out;
+}
+
+#board-svg use[href="#chess"].drone-piece.chess-movable {
+    --airplane-opacity: 0;
+    --chess-drone-icon-opacity: 1;
+}
+
 /* 带盾时可动高亮也只亮盾牌，不把飞机点回来 */
 .chess-shield.chess-movable {
     --airplane-opacity: 0;
@@ -3707,9 +3732,12 @@ use[href="#checkmark"] {
     position: fixed;
     top: 0; left: 0;
     width: 100%; height: 100%;
+    box-sizing: border-box;
     display: none;
     justify-content: center;
-    align-items: center;
+    align-items: flex-start;
+    padding: 16px 0;
+    overflow-y: auto;
     z-index: 1000;
 }
 .mode-rules-overlay.show {
@@ -3718,6 +3746,12 @@ use[href="#checkmark"] {
 .mode-rules-popup {
     max-width: 460px;
     width: 90%;
+    box-sizing: border-box;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    display: flex;
+    flex-direction: column;
     background: var(--bg-medium);
     border: 2px solid var(--border-light);
     border-radius: 8px;
@@ -3729,6 +3763,7 @@ use[href="#checkmark"] {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-shrink: 0;
 }
 .mode-rules-popup-header h2 {
     margin: 0;
@@ -3750,6 +3785,37 @@ use[href="#checkmark"] {
 }
 .mode-rules-popup-body {
     padding: 18px 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+.mode-rules-popup-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.mode-rules-popup-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.mode-rules-popup-body::-webkit-scrollbar-thumb {
+    background: var(--border-soft);
+    border-radius: 3px;
+}
+
+.mode-item-icon {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 6px;
+    vertical-align: -4px;
+    color: var(--text-primary);
+}
+
+.mode-item-icon svg {
+    display: block;
+    width: 18px;
+    height: 18px;
 }
 .mode-rule-section {
     margin-bottom: 20px;
@@ -3776,6 +3842,51 @@ use[href="#checkmark"] {
     padding-left: 14px;
     list-style: circle;
     font-size: 13px;
+}
+
+/* 道具说明：点击展开 */
+.mode-rule-section li.mode-item-details-li {
+    padding-left: 0;
+    list-style: none;
+    margin-top: 4px;
+}
+
+.mode-item-details summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.mode-item-details summary::-webkit-details-marker {
+    display: none;
+}
+
+.mode-item-details summary .mode-item-icon {
+    margin-right: 0;
+}
+
+.mode-item-details summary::after {
+    content: '';
+    width: 0;
+    height: 0;
+    margin-left: auto;
+    border-left: 5px solid currentColor;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    transition: transform 0.2s ease;
+}
+
+.mode-item-details[open] summary::after {
+    transform: rotate(90deg);
+}
+
+.mode-item-details p {
+    margin: 6px 0 0;
+    padding-left: 24px;
+    color: var(--font-faint);
+    line-height: 1.5;
 }
 
 .settlement-info {
@@ -5083,6 +5194,44 @@ use[href="#checkmark"] {
     box-shadow: none;
 }
 
+.room-info-extra {
+    width: 100%;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    color: var(--text-primary-soft);
+    font-size: 14px;
+}
+
+.room-info-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.room-item-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary);
+}
+
+.room-item-icon {
+    display: inline-flex;
+    align-items: center;
+}
+
+.room-item-icons svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+
 .room-privacy-toggle {
     margin-top: 10px;
     display: inline-flex;
@@ -6160,6 +6309,15 @@ use[href="#checkmark"] {
 
 .item-select-popup .mode-rules-popup-body {
     padding: 12px 16px;
+}
+
+.item-select-popup .initial-energy {
+    margin-bottom: 10px;
+}
+
+.item-select-popup .initial-energy-slider {
+    width: 70%;
+    margin: 10px auto;
 }
 
 .item-select-tip {

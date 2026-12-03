@@ -6,8 +6,8 @@ import { ITEMS, normalizeEnabledItems } from './items.mjs';
 
 export const REPLAY_FORMAT = 1;
 
-const ACTION_CODES = { roll: 0, move: 1, item: 2, skip: 3, teleport: 4, shield: 5 };
-const ACTION_NAMES = ['roll', 'move', 'item', 'skip', 'teleport', 'shield'];
+const ACTION_CODES = { roll: 0, move: 1, item: 2, skip: 3, teleport: 4, shield: 5, drone: 6 };
+const ACTION_NAMES = ['roll', 'move', 'item', 'skip', 'teleport', 'shield', 'drone'];
 const RAW_CODE = 9;
 
 // 号位由注册表声明：既有 1~4 不能挪动，新道具只能往后追加
@@ -33,9 +33,13 @@ function buildActionTuple(action = {}) {
             // noBonus 与 maxDice 同进同出，解码时按 maxDice 还原，省一个字段
             return [0, action.value || 0, action.maxDice || 0, ITEM_CODES[action.item] || 0];
         case 'move':
-        case 'teleport':
         case 'shield':
             return [code, action.chessIndex || 0];
+        case 'teleport':
+            // -1 表示传送目标是无人机，正常棋子索引不会为负
+            return [code, action.drone ? -1 : (action.chessIndex || 0)];
+        case 'drone':
+            return [code];
         case 'item':
             return [2, ITEM_CODES[action.item] || 0];
         case 'skip':
@@ -62,9 +66,11 @@ export function decodeReplayAction(tuple = []) {
         case 'move':
             return { type: 'move', chessIndex: a };
         case 'teleport':
-            return { type: 'teleport', chessIndex: a };
+            return a === -1 ? { type: 'teleport', drone: true } : { type: 'teleport', chessIndex: a };
         case 'shield':
             return { type: 'shield', chessIndex: a };
+        case 'drone':
+            return { type: 'drone' };
         case 'item':
             // 未知号位返回 null，由调用方当作「这一手读不出来」跳过；绝不能降级成取消道具
             return ITEM_NAMES[a] ? { type: 'item', item: ITEM_NAMES[a] } : null;

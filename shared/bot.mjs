@@ -215,14 +215,15 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
     if (state.phase === 'rolling') return { type: 'roll' };
 
     if (state.phase === 'selecting') {
+        const movable = movableChess(state, player, state.dice);
         if (!hard) {
-            // 简单难度：可动棋子里随机挑一颗
-            const movable = movableChess(state, player, state.dice);
-            if (!movable.length) return null;
+            // 简单难度：可动棋子里随机挑一颗；自己没子可动时，场上有无人机就动它
+            if (!movable.length) return state.drone ? { type: 'drone' } : null;
             return { type: 'move', chessIndex: movable[Math.floor(rng() * movable.length)] };
         }
-        const best = bestMove(state, player, state.dice);
+        const best = movable.length ? bestMove(state, player, state.dice, movable) : null;
         if (best) return { type: 'move', chessIndex: best.chessIndex };
+        if (state.drone) return { type: 'drone' };
     }
     return null;
 }

@@ -43,6 +43,7 @@ export const ENERGY_BASE = 15;              // 击败保底积分
 export const ENERGY_PROGRESS_COEF = 0.85;   // 按对手损失的完成度加成
 export const HAPPY_BONUS_PER_ENEMY = 20;    // 欢乐模式每撞一颗给的分
 export const MYSTERY_BOX_MAX = 40;          // 盲盒开出 0~40
+export const DRONE_BOUNTY = 60;            // 击落无人机的固定积分
 
 /** 积分上限归一：非法值回落到默认 100，超出范围夹紧 */
 export function normalizeEnergyCap(value) {
@@ -140,6 +141,8 @@ export function createState({
         diceItem: false,
         // 已买下、还没落地（选点/选子）的道具：回合结束或改用别的动作即失效
         pendingItem: null,
+        // 中立无人机：场上最多一架，位置是主环上的绝对格号 1~52
+        drone: null,
         consecutiveSixes: 0,
         turn: 0,
         winner: null,
@@ -256,6 +259,18 @@ function cellOccupied(state, cell) {
     return false;
 }
 
+/** 无人机投放：随机挑一个没有棋子的主环格；几乎没有全满的可能，兜底允许任意环格 */
+function deployDrone(state, rng) {
+    const free = [];
+    for (let cell = 1; cell <= RING_LEN; cell++) {
+        if (!cellOccupied(state, cell)) free.push(cell);
+    }
+    const pool = free.length ? free : Array.from({ length: RING_LEN }, (_, index) => index + 1);
+    const cell = pool[Math.floor(rng() * pool.length)];
+    state.drone = { cell };
+    return cell;
+}
+
 function sendHome(state, player, index) {
     const chess = state.players[player].chesses[index];
     chess.pos = BASE;
@@ -269,7 +284,10 @@ export function teleportSpots(state, playerId, from) {
     const spots = [];
     for (let to = 1; to <= 50; to++) {
         if (to === from) continue;
-        if (cellOccupied(state, cellOf(playerId, to))) continue;
+        const cell = cellOf(playerId, to);
+        if (cellOccupied(state, cell)) continue;
+        // 无人机占着格子就不算空位：传送门不能落到它头上白拿赏金
+        if (state.drone && state.drone.cell === cell) continue;
         spots.push({ to, distance: Math.abs(to - from) });
     }
     return spots.sort((a, b) => a.distance - b.distance);
@@ -300,9 +318,20 @@ function grantEnergy(state, player, amount) {
     return after - before;
 }
 
+/** 无人机被击落：固定赏金给击落者，遥控骰子也照给 */
+function destroyDrone(state, player, cell, events) {
+    if (!state.drone || state.drone.cell !== cell) return false;
+    state.drone = null;
+    const gain = grantEnergy(state, player, DRONE_BOUNTY);
+    events.push({ type: 'drone_down', player, cell, reward: DRONE_BOUNTY, energy: gain });
+    return true;
+}
+
 function beatAtCell(state, cell, byPlayer, events, { allowCross = false } = {}) {
     // 欢乐模式没有击败：落在敌人格上走 happyCollision（奖励前进），不做任何送人回基地
     if (state.happy) return null;
+    // 任意玩家停在无人机格都会击落它
+    destroyDrone(state, byPlayer, cell, events);
     if (!beatable(cell, allowCross)) return null;
     const target = enemyAtCell(state, cell, byPlayer);
     if (!target) return null;
@@ -772,6 +801,10 @@ function chargeItem(state, player, item) {
     if (cost === undefined) throw new Error(`未知道具 ${item}`);
     // 房间可以只开放部分道具：集合外的道具即使价目表里有也不能买
     if (!isItemEnabled(state, item)) throw new Error(`本局未启用道具 ${item}`);
+    if (item === 'drone') {
+        if (state.happy) throw new Error('欢乐模式不支持无人机');
+        if (state.drone) throw new Error('场上已有无人机');
+    }
     if ((state.energy[player] || 0) < cost) throw new Error(`积分不足：${item} 需要 ${cost}`);
     // 盲盒是落后方的翻盘手段，积分够高时禁止再摇
     if (item === 'mysteryBox' && (state.energy[player] || 0) >= MYSTERY_BOX_MAX) {
@@ -790,6 +823,15 @@ function activateItem(state, player, item, events, rng) {
         const amount = Math.floor(rng() * (MYSTERY_BOX_MAX + 1));
         const gain = grantEnergy(state, player, amount);
         events.push({ type: 'mystery_box', player, cost, amount, energy: gain });
+        endTurn(state, events);
+        return;
+    }
+
+    if (item === 'drone') {
+        // 投放后立即交出回合：无人机从下一位玩家起才可能被操控
+        const cell = deployDrone(state, rng);
+        events.push({ type: 'item_activate', player, item, cost });
+        events.push({ type: 'drone_deploy', player, cell });
         endTurn(state, events);
         return;
     }
@@ -850,6 +892,96 @@ function applyDebug(state, playerId, action, events, rng) {
     throw new Error('未知调试操作：' + action.op);
 }
 
+/** 无人机沿主环前进本回合的点数，并结算落点 */
+function resolveDroneMove(state, playerId, events) {
+    const from = state.drone.cell;
+    const path = [];
+    let cell = from;
+    for (let step = 0; step < state.dice; step++) {
+        cell = (cell % RING_LEN) + 1;
+        path.push(cell);
+    }
+    state.drone.cell = cell;
+    events.push({ type: 'drone_walk', player: playerId, from, to: cell, path, dice: state.dice });
+
+    // 中立无人机落地时把所有棋子都算被撞：自己的棋子也一样，只是不给积分
+    const isRemoteDice = state.diceItem === 'remote-dice';
+    const victims = [];
+    for (const id of state.order) {
+        state.players[id].chesses.forEach((chess, index) => {
+            if (chess.finished || chess.pos === BASE) return;
+            if (cellOf(id, chess.pos) === cell) victims.push({ player: id, index, pos: chess.pos });
+        });
+    }
+
+    // 撞上带盾的棋子：护盾等同叠子，正好停上则双方同归于尽
+    if (victims.length === 1) {
+        const only = victims[0];
+        if (state.players[only.player].chesses[only.index].shield) {
+            let reward = 0;
+            let gain = 0;
+            if (only.player !== playerId && !isRemoteDice) {
+                reward = beatReward(state, only.pos);
+                gain = grantEnergy(state, playerId, reward);
+            }
+            sendHome(state, only.player, only.index);
+            state.drone = null;
+            events.push({
+                type: 'drone_collide',
+                player: playerId,
+                targetPlayer: only.player,
+                cell,
+                chesses: [{ player: only.player, index: only.index }],
+                reward,
+                energy: gain,
+                own: only.player === playerId,
+                kind: 'shield',
+            });
+            return;
+        }
+    }
+
+    // 撞上叠子：按原有的同归于尽处理，叠子与无人机一起回基地
+    if (victims.length >= 2) {
+        let reward = 0;
+        let gain = 0;
+        for (const victim of victims) {
+            sendHome(state, victim.player, victim.index);
+            if (victim.player === playerId) continue;
+            if (!isRemoteDice) {
+                const each = beatReward(state, victim.pos);
+                reward += each;
+                gain += grantEnergy(state, playerId, each);
+            }
+        }
+        const targetPlayer = victims[0].player;
+        state.drone = null;
+        events.push({
+            type: 'drone_collide',
+            player: playerId,
+            targetPlayer,
+            cell,
+            chesses: victims.map((victim) => ({ player: victim.player, index: victim.index })),
+            reward,
+            energy: gain,
+            own: targetPlayer === playerId,
+        });
+        return;
+    }
+
+    for (const victim of victims) {
+        sendHome(state, victim.player, victim.index);
+        if (victim.player === playerId) {
+            events.push({ type: 'drone_own_hit', player: playerId, targetPlayer: victim.player, chess: victim.index, cell });
+            continue;
+        }
+        state.players[playerId].defeats += 1;
+        const eachReward = isRemoteDice ? 0 : beatReward(state, victim.pos);
+        const gain = isRemoteDice ? 0 : grantEnergy(state, playerId, eachReward);
+        events.push({ type: 'beat', player: playerId, targetPlayer: victim.player, chess: victim.index, cell, itemRoll: state.diceItem, reward: eachReward, energy: gain, drone: true });
+    }
+}
+
 export function apply(state, playerId, action, rng = Math.random) {
     if (state.phase === 'ended') throw new Error('对局已结束');
     const next = structuredClone(state);
@@ -903,6 +1035,18 @@ export function apply(state, playerId, action, rng = Math.random) {
         if (next.consecutiveSixes >= 3) next.consecutiveSixes = 0;
 
         if (movableChess(next, playerId, value).length === 0) {
+            if (next.drone) {
+                // 自己一颗子都动不了时直接替他操控无人机，别让玩家干等
+                resolveDroneMove(next, playerId, events);
+                if (next.dice === 6 && !next.diceItem) {
+                    next.dice = null;
+                    next.phase = 'rolling';
+                    events.push({ type: 'reroll', player: playerId });
+                } else {
+                    endTurn(next, events);
+                }
+                return { state: next, events };
+            }
             events.push({ type: 'skip', player: playerId, value });
             endTurn(next, events);
             return { state: next, events };
@@ -934,6 +1078,23 @@ export function apply(state, playerId, action, rng = Math.random) {
         return { state: next, events };
     }
 
+    if (action.type === 'drone') {
+        requireTurn(next, playerId, 'selecting');
+        if (!next.drone) throw new Error('场上没有无人机');
+        if (!next.dice) throw new Error('尚未投掷');
+
+        resolveDroneMove(next, playerId, events);
+
+        if (next.dice === 6 && !next.diceItem) {
+            next.dice = null;
+            next.phase = 'rolling';
+            events.push({ type: 'reroll', player: playerId });
+        } else {
+            endTurn(next, events);
+        }
+        return { state: next, events };
+    }
+
     if (action.type === 'skip') {
         // 盲盒会在掷骰前直接跳过回合，因此两个阶段都接受
         requireTurnIn(next, playerId, ['rolling', 'selecting']);
@@ -951,6 +1112,28 @@ export function apply(state, playerId, action, rng = Math.random) {
 
     if (action.type === 'teleport') {
         requireTurnIn(next, playerId, ['rolling', 'selecting']);
+
+        // 传送门也能对无人机用：把它传送到随机空位
+        if (action.drone) {
+            if (!next.drone) throw new Error('场上没有无人机');
+            if (next.pendingItem?.item !== 'teleport' || next.pendingItem.player !== playerId) {
+                throw new Error('传送门尚未激活');
+            }
+            const fromCell = next.drone.cell;
+            const free = [];
+            for (let cell = 1; cell <= RING_LEN; cell++) {
+                if (cell === fromCell) continue;
+                if (!cellOccupied(next, cell)) free.push(cell);
+            }
+            if (!free.length) throw new Error('没有可用的空位进行传送');
+            const toCell = free[Math.floor(rng() * free.length)];
+            next.drone.cell = toCell;
+            next.pendingItem = null;
+            events.push({ type: 'drone_teleport', player: playerId, from: fromCell, to: toCell });
+            endTurn(next, events);
+            return { state: next, events };
+        }
+
         const index = action.chessIndex;
         const chess = next.players[playerId].chesses[index];
         if (!chess) throw new Error(`棋子 ${index} 不存在`);
@@ -1046,7 +1229,15 @@ export function countBeats(matrix, events) {
         const isBeat = event.type === 'beat';
         const isCollision = event.type === 'collision_bonus';
         const isCollide = event.type === 'collide';
-        if (!isBeat && !isCollision && !isCollide) continue;
+        const isDroneCollide = event.type === 'drone_collide';
+        if (!isBeat && !isCollision && !isCollide && !isDroneCollide) continue;
+        if (isDroneCollide) {
+            // 无人机与叠子同归于尽：只算操控者撞掉的叠子，无人机没有“被击败”的归属
+            if (!event.own && matrix[event.player] && matrix[event.player][event.targetPlayer] !== undefined) {
+                matrix[event.player][event.targetPlayer] += (event.chesses || []).length || 1;
+            }
+            continue;
+        }
         if (isCollide) {
             // 撞上叠子双方都算被击败：撞的人吃下叠子上所有棋子，叠子主人收下撞上来的那颗
             if (matrix[event.player] && matrix[event.player][event.targetPlayer] !== undefined) {
@@ -1097,6 +1288,7 @@ export function toSnapshot(state, { gameSessionId = null, seq = 0, events = [], 
         diceValue: diceValue !== undefined ? diceValue : state.dice,
         diceItem: state.diceItem || false,
         pendingItem: state.pendingItem ? state.pendingItem.item : null,
+        droneCell: state.drone ? state.drone.cell : null,
         winner: state.winner,
         consecutiveSixes: state.consecutiveSixes,
         round: state.turn,

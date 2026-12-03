@@ -32,6 +32,11 @@
     --player-3-stats-bg: #e9f2fb;
     --player-4-stats-bg: #fdf0ef;
 
+    /* 中立无人机（紫色，与四个玩家色区分） */
+    --drone-color: #c3a6e0;
+    --drone-fill: #e9defa;
+    --drone-border: #a98bcb;
+
     /* 彩色/浅色块上的文字：块本身不随主题变，这里也就固定，不放进深色覆盖 */
     --on-color-ink: rgba(92, 83, 78, 1);
     --on-color-ink-strong: #2d241f;
@@ -109,6 +114,7 @@
     --player-2-color: #d0a687;
     --player-3-color: #9ab4ce;
     --player-4-color: #d98d87;
+    --drone-color: #b39ddb;
 
     /* 数据分析表格里的高亮格子：只混一点色味进深底，别整块亮起来 */
     --player-1-stats-bg: color-mix(in srgb, var(--player-1-color) 25%, var(--bg-light-1));

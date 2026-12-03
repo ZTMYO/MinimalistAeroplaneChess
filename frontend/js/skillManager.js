@@ -207,11 +207,12 @@ class SkillManager {
             return;
         }
 
-        // 如果是传送门道具，检查是否有可传送的棋子
+        // 传送门要有可传送的目标：轨道上的己方棋子，或场上的无人机
         if (skillId === 'teleport') {
             const hasChessOnTrack = this.checkHasChessOnTrack(localPlayer);
-            if (!hasChessOnTrack) {
-                this.showNotification('没有可传送的棋子！所有棋子都在基地');
+            const hasDrone = Number.isInteger(gameState.droneCell);
+            if (!hasChessOnTrack && !hasDrone) {
+                this.showNotification('没有可传送的目标！');
                 return;
             }
         }
@@ -220,6 +221,17 @@ class SkillManager {
         if (skillId === 'shield' && !this.hasShieldCandidate(localPlayer)) {
             this.showNotification('没有可开启护盾的棋子！');
             return;
+        }
+
+        if (skillId === 'drone') {
+            if (gameState.isHappyMode()) {
+                this.showNotification('欢乐模式不支持无人机');
+                return;
+            }
+            if (Number.isInteger(gameState.droneCell)) {
+                this.showNotification('场上已有无人机');
+                return;
+            }
         }
 
         // 使用道具
@@ -287,6 +299,9 @@ class SkillManager {
                 break;
             case 'shield':
                 this.activateShield(player);
+                break;
+            case 'drone':
+                this.activateDrone(player);
                 break;
             default:
                 console.warn(`未知的道具: ${skillId}`);
@@ -684,6 +699,44 @@ class SkillManager {
             energyManager.applySnapshot(engineAdapter.state.energy);
             this.updateSkillAvailability();
             chessPiece.gameState.setChessMoving(false);
+        }
+    }
+
+    /**
+     * 投放无人机：随机落在主环空格上，投放后本回合结束。
+     * 联机只上报意图，单机落到本地引擎，演出由 drone_deploy 事件驱动。
+     */
+    async activateDrone(player) {
+        if (window.gameInstance?.uiUpdater) {
+            window.gameInstance.uiUpdater.holdThinkingProgressBar?.();
+        }
+
+        if (gameState.getIsOnlineMultiplayer() && window.gameInstance && window.gameInstance.multiplayerGameManager) {
+            window.gameInstance.multiplayerGameManager.sendIntent({ type: 'item', item: 'drone' });
+            return;
+        }
+
+        const gameInstance = window.gameInstance;
+        const chessPiece = gameInstance && gameInstance.chessPiece;
+        if (!chessPiece) return;
+
+        try {
+            const { events } = engineAdapter.activateItem('drone');
+            await enginePlayback.play(events);
+            engineAdapter.projectTo(chessPiece.gameState);
+            energyManager.applySnapshot(engineAdapter.state.energy);
+            this.updateSkillAvailability();
+            chessPiece.handleMoveComplete(player);
+            if (gameInstance.uiUpdater) gameInstance.uiUpdater.updateUI();
+        } catch (error) {
+            console.error('引擎拒绝无人机:', error);
+            engineAdapter.projectTo(chessPiece.gameState);
+            this.showNotification(error?.message || '无人机投放失败');
+            if (gameInstance.uiUpdater) gameInstance.uiUpdater.updateUI();
+        }
+
+        if (window.eventHandler && typeof window.eventHandler.triggerBotOperationIfNeeded === 'function') {
+            window.eventHandler.triggerBotOperationIfNeeded();
         }
     }
 
@@ -1335,7 +1388,10 @@ class SkillManager {
 
             // 有使用上限的道具（盲盒）：积分到顶后不能再买
             const overLimit = maxEnergyToUse !== undefined && currentEnergy >= maxEnergyToUse;
-            if (!overLimit && currentEnergy >= cost) {
+            // 无人机：场上已有一架，或本局是欢乐模式，都不能再买
+            const droneBlocked = skillId === 'drone'
+                && (Number.isInteger(gameState.droneCell) || gameState.isHappyMode());
+            if (!overLimit && !droneBlocked && currentEnergy >= cost) {
                 item.classList.remove('disabled');
             } else {
                 item.classList.add('disabled');

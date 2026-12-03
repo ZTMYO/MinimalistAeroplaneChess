@@ -9,13 +9,13 @@
 
 const enginePromise = import('../shared/engine.mjs');
 
-const INTENT_TYPES = new Set(['roll', 'move', 'skip', 'teleport', 'shield', 'item', 'debug']);
+const INTENT_TYPES = new Set(['roll', 'move', 'skip', 'teleport', 'shield', 'drone', 'item', 'debug']);
 
 /** 道具骰子允许的点数上限：普通掷骰仍由服务端自己摇，客户端只有道具才能指定点数 */
 const ITEM_DICE_MAX = { 'remote-dice': 6, 'polyhedral-dice': 12 };
 
 /** 需要先激活的道具：遥控骰子等选点、传送门等选子，都不是一次动作能完成的 */
-const ITEM_ACTIVATIONS = new Set(['remote-dice', 'teleport', 'shield', 'mysteryBox']);
+const ITEM_ACTIVATIONS = new Set(['remote-dice', 'teleport', 'shield', 'mysteryBox', 'drone']);
 
 /** 只把白名单字段交给引擎，其余一律丢弃 */
 function sanitizeIntent(intent) {
@@ -23,9 +23,11 @@ function sanitizeIntent(intent) {
         case 'move':
             return { type: 'move', chessIndex: Number(intent.chessIndex) };
         case 'teleport':
-            return { type: 'teleport', chessIndex: Number(intent.chessIndex) };
+            return { type: 'teleport', chessIndex: Number(intent.chessIndex), drone: intent.drone === true };
         case 'shield':
             return { type: 'shield', chessIndex: Number(intent.chessIndex) };
+        case 'drone':
+            return { type: 'drone' };
         case 'skip':
             return { type: 'skip', reason: intent.reason === 'mysteryBox' ? 'mysteryBox' : null };
         case 'roll': {
@@ -263,8 +265,12 @@ class AuthoritySession {
                 intent = { type: 'roll' };
             } else {
                 const movable = this.engine.movableChess(cur, cur.currentPlayer, cur.dice);
-                if (!movable.length) break;
-                intent = { type: 'move', chessIndex: movable[0] };
+                if (!movable.length) {
+                    if (!cur.drone) break;
+                    intent = { type: 'drone' };
+                } else {
+                    intent = { type: 'move', chessIndex: movable[0] };
+                }
             }
 
             const result = this.applyIntent(cur.currentPlayer, intent, rng);

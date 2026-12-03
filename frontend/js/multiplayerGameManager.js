@@ -23,7 +23,7 @@ import { uiUpdater } from './uiUpdater.js';
 import { gameInfo } from './gameInfo.js';
 
 // 会驱动棋子位移动画的事件，用于在动画开播时统一进度条起点
-const MOVE_EVENT_TYPES = new Set(['launch', 'walk', 'jump', 'fly', 'finish', 'beat', 'collide', 'reset', 'teleport']);
+const MOVE_EVENT_TYPES = new Set(['launch', 'walk', 'jump', 'fly', 'finish', 'beat', 'collide', 'reset', 'teleport', 'drone_walk', 'drone_own_hit', 'drone_collide', 'drone_teleport']);
 
 // 快照自愈心跳：服务端每次状态变更都会广播，这里只做低频兜底，捕捉极偶发的丢帧
 const SNAPSHOT_SELF_HEAL_INTERVAL_MS = 25000;
@@ -1563,6 +1563,7 @@ class MultiplayerGameManager {
                 animation.updateChessPosition(player, i, null, false);
             }
         }
+        animation.syncDroneFromState?.();
     }
 
     /**

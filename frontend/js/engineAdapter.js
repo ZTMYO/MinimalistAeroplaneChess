@@ -91,10 +91,11 @@ class EngineAdapter {
     }
 
     /** 读档 / 接管现有棋面：按前端已有位置重建引擎状态 */
-    hydrate({ playerChess, currentPlayer = 1, happy = false, skillMode = false, players = PLAYERS, enabledItems = null } = {}) {
+    hydrate({ playerChess, currentPlayer = 1, happy = false, skillMode = false, players = PLAYERS, enabledItems = null, droneCell = null } = {}) {
         const sample = playerChess && playerChess[players[0]];
         const piecesPerPlayer = sample ? sample.length : 4;
         this.reset({ players, piecesPerPlayer, happy, skillMode, enabledItems });
+        this.state.drone = Number.isInteger(droneCell) ? { cell: droneCell } : null;
 
         for (const id of players) {
             const source = playerChess[id] || [];
@@ -133,6 +134,7 @@ class EngineAdapter {
             skillMode: Boolean(snapshot.skillMode),
             // 本局启用的道具集合以服务端为准（老快照没这个字段时按默认前 4 个）
             enabledItems: snapshot.enabledItems,
+            droneCell: snapshot.droneCell,
             players
         });
 
@@ -249,9 +251,19 @@ class EngineAdapter {
         return this._apply({ type: 'teleport', chessIndex });
     }
 
+    /** 传送门对无人机用：把它传送到随机空位 */
+    teleportDrone() {
+        return this._apply({ type: 'teleport', drone: true });
+    }
+
     /** 护盾落地：给选中的己方棋子挂上护盾并交出回合 */
     shield(chessIndex) {
         return this._apply({ type: 'shield', chessIndex });
+    }
+
+    /** 无人机移动：点数照用本回合的骰子，沿主环前进 */
+    drone() {
+        return this._apply({ type: 'drone' });
     }
 
     skip(reason = null) {
@@ -399,6 +411,7 @@ class EngineAdapter {
         gameState.diceValue = state.dice === null ? 0 : state.dice;
         gameState.consecutiveSixes = state.consecutiveSixes;
         gameState.winner = state.winner;
+        gameState.droneCell = state.drone ? state.drone.cell : null;
         // 启用集合跟着权威状态走：道具面板与结算统计都读它
         if (typeof gameState.setEnabledItems === 'function') {
             gameState.setEnabledItems(state.enabledItems);

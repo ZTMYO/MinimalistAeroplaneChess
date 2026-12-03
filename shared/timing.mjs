@@ -20,13 +20,18 @@ const EVENT_MS = {
     reset: 500,
     item_activate: ITEM_ACTIVATE_MS,
     mystery_box: 2100, // 开盒演出：1s 图标 + 1s 数值
+    drone_teleport: 400,
+    drone_deploy: 350,
+    drone_down: 300,
+    drone_own_hit: 200,
+    drone_collide: 300,
 };
 
 /** 这一段事件流演完大约要多久（毫秒） */
 export function eventsDuration(events) {
     let ms = 0;
     for (const event of events || []) {
-        if (event.type === 'walk') {
+        if (event.type === 'walk' || event.type === 'drone_walk') {
             ms += (event.path ? event.path.length : 1) * STEP_MS;
             continue;
         }

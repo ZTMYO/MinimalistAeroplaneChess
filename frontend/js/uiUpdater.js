@@ -54,6 +54,9 @@ class UIUpdater {
         if (animation && typeof animation.refreshStackStyles === 'function') {
             animation.refreshStackStyles();
         }
+        if (animation && typeof animation.syncDroneFromState === 'function') {
+            animation.syncDroneFromState();
+        }
 
         // 更新进度显示
         this.updateProgressDisplay();
@@ -374,6 +377,15 @@ class UIUpdater {
         // 护盾待选子：只能选主轨道上的己方棋子，已带盾的不能再选
         const shieldMode = Boolean(window.gameInstance && window.gameInstance.isShieldMode);
 
+        // 无人机在主环上时，选子阶段和普通棋子一样可点；传送门选目标时也能点
+        const droneElement = document.getElementById('dronePiece');
+        if (droneElement) {
+            const droneSelectable = !shieldMode
+                && Number.isInteger(gameState.droneCell)
+                && (teleportMode || gameState.getGamePhase() === 'selecting');
+            droneElement.classList.toggle('chess-movable', droneSelectable);
+        }
+
         // 其余情况只有在选择棋子阶段（selecting）才显示高亮提示
         if (!teleportMode && !shieldMode && gameState.getGamePhase() !== 'selecting') {
             return;
@@ -687,6 +699,7 @@ class UIUpdater {
                     }
                 }
             }
+            window.gameInstance.animation.updateDroneShadow?.();
         }
     }
     updateDesktopPlayerPositions(rotation) {

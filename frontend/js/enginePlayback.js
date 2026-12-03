@@ -261,6 +261,19 @@ async function playBeat(event) {
     gameState.recordFirstBeater(player);
     if (isRunwayCell(event.cell)) gameState.recordRunwayKill(player);
     moveBeats.set(player, (moveBeats.get(player) || 0) + 1);
+
+    // 无人机撞回的棋子：战报用无人机专用的一条，积分并入这一行
+    if (event.drone) {
+        const energy = beatDisplayEnergy(event);
+        gameInfo.addDroneHit(player, targetPlayer, energy, true, silentReplay);
+        if (silentReplay) return;
+        audioManager.playBeatSound();
+        window.gameInstance?.multiplayerGameManager?.cacheDefeatedChessPosition(targetPlayer, chess);
+        if (energy) energyManager.addEnergy(player, energy, 'kill', targetPlayer, chess, 0, true, true);
+        animation.moveChessToStart(targetPlayer, chess, null, true);
+        return;
+    }
+
     if (silentReplay) {
         gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event));
         // 道具模式下面板会过滤掉上面这行（改用积分行代替），静默回放要补出同一条，
@@ -466,6 +479,54 @@ async function playTeleport(event) {
     }
 }
 
+/** 无人机传送：源格与目标格用棋盘上的绝对格号标记（51/52 对应棋盘标注的 -3/-2） */
+function highlightDroneTeleportCells(from, to) {
+    const svg = document.getElementById('board-svg');
+    if (!svg) return;
+    window.gameInstance?.chessPiece?.clearTeleportHighlights?.();
+    [from, to].forEach((cell) => {
+        if (!Number.isInteger(cell)) return;
+        const cpos = cell === 51 ? -3 : cell === 52 ? -2 : cell;
+        svg.querySelectorAll(`[data-cpos="${cpos}"]`).forEach((el) => el.classList.add('teleport-grid-highlight'));
+    });
+}
+
+/** 无人机走传送门：和棋子传送共用聚光、斜向波纹与淡出淡入 */
+async function playDroneTeleport(event) {
+    const { from, to } = event;
+    if (silentReplay) return;
+
+    animation.bringDroneToFront();
+    highlightDroneTeleportCells(from, to);
+    const element = document.getElementById('dronePiece');
+    const focus = element ? await openTeleportVeil(element) : null;
+
+    try {
+        if (element) {
+            audioManager.playFlySound();
+            element.classList.add('chess-teleport-fade');
+            void element.offsetWidth;
+            element.style.opacity = '0';
+            await sleep(TELEPORT_FADE);
+
+            animation.updateDronePosition(to, false);
+            element.style.opacity = '1';
+            await sleep(TELEPORT_FADE);
+
+            element.classList.remove('chess-teleport-fade');
+        } else {
+            audioManager.playFlySound();
+            animation.updateDronePosition(to, false);
+        }
+
+        await sleep(TELEPORT_HOLD);
+        await closeTeleportVeil(focus);
+    } finally {
+        await closeTeleportVeil(focus);
+        window.gameInstance?.chessPiece?.clearTeleportHighlights?.();
+    }
+}
+
 /** 道具使用的战报与统计，实时与静默回放共用（刷新后战报能重建、各端统计一致） */
 /** 道具「使用」这条：只出战报，使用次数等结果那一步再记，避免取消道具也计数 */
 function recordItemUsage(item, player, extra = {}) {
@@ -660,10 +721,92 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             // 护盾落地：把「使用了 [护盾]」那条补上选中的棋子
             recordItemResult('shield', event.player, { chessIndex: event.chess });
             break;
+        case 'drone_deploy':
+            recordItemResult('drone', event.player, {});
+            gameInfo.addDroneDeploy(event.player, true, silentReplay);
+            gameState.droneCell = event.cell;
+            window.gameInstance?.skillManager?.updateSkillAvailability?.();
+            if (!silentReplay) {
+                // 从棋盘中心的基地飞出去
+                animation.bringDroneToFront();
+                animation.updateDronePosition(0, false);
+                await sleep(30);
+                audioManager.playFlySound?.();
+                animation.updateDronePosition(event.cell, true);
+                await sleep(STEP_DELAY + 120);
+            }
+            break;
+        case 'drone_teleport': {
+            recordItemResult('teleport', event.player, {});
+            gameState.droneCell = event.to;
+            gameInfo.addDroneTeleport(event.player, true, silentReplay);
+            window.gameInstance?.skillManager?.updateSkillAvailability?.();
+            if (silentReplay) break;
+            await playDroneTeleport(event);
+            break;
+        }
+        case 'drone_walk': {
+            if (silentReplay) {
+                gameState.droneCell = event.to;
+                gameInfo.addDroneMove(event.player, event.path.length, true, true);
+                break;
+            }
+            animation.bringDroneToFront();
+            for (const cell of event.path) {
+                audioManager.playMoveSound();
+                animation.updateDronePosition(cell, true);
+                await sleep(STEP_DELAY);
+            }
+            gameState.droneCell = event.to;
+            gameInfo.addDroneMove(event.player, event.path.length, true, false);
+            break;
+        }
+        case 'drone_own_hit':
+            gameInfo.addDroneHit(event.player, event.targetPlayer, 0, true, silentReplay);
+            if (!silentReplay) animation.moveChessToStart(event.targetPlayer, event.chess, null, true);
+            break;
+        case 'drone_collide': {
+            gameState.droneCell = null;
+            window.gameInstance?.skillManager?.updateSkillAvailability?.();
+            const energy = beatDisplayEnergy(event);
+            gameInfo.addDroneCollide(event.player, event.targetPlayer, energy, Boolean(event.own), event.kind || 'stack', true, silentReplay);
+            if (silentReplay) break;
+            audioManager.playBeatSound();
+            // 无人机飞回棋盘中心
+            animation.updateDronePosition(0, true);
+            const first = event.chesses && event.chesses[0];
+            if (energy && first) {
+                window.gameInstance?.multiplayerGameManager?.cacheDefeatedChessPosition(event.targetPlayer, first.index);
+                energyManager.addEnergy(event.player, energy, 'kill', event.targetPlayer, first.index, 0, true, true);
+            }
+            for (const victim of event.chesses || []) {
+                animation.moveChessToStart(victim.player, victim.index, null, true);
+            }
+            await sleep(STEP_DELAY + 120);
+            animation.updateDronePosition(null);
+            break;
+        }
+        case 'drone_down': {
+            gameState.droneCell = null;
+            window.gameInstance?.skillManager?.updateSkillAvailability?.();
+            const energy = beatDisplayEnergy(event);
+            if (silentReplay) {
+                if (energy) energyManager.addEnergyLine(event.player, energy, 'drone');
+                break;
+            }
+            audioManager.playBeatSound();
+            // 被击落后飞回棋盘中心的基地，落位后收起
+            animation.updateDronePosition(0, true);
+            if (energy) energyManager.addEnergy(event.player, energy, 'drone', null, null, 0, true);
+            await sleep(STEP_DELAY + 120);
+            animation.updateDronePosition(null);
+            break;
+        }
         case 'item_activate':
             // 道具是服务端出手的（AI/托管），声音得由事件流补上
             if (!silentReplay) audioManager.playSkillSound?.();
-            recordItemUsage(event.item, event.player);
+            // 无人机的战报由 drone_deploy 那条专门写，不再重复「使用了…」
+            if (event.item !== 'drone') recordItemUsage(event.item, event.player);
             break;
         case 'mystery_box': {
             const { player, amount, energy } = event;

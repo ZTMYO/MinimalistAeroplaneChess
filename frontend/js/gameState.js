@@ -36,6 +36,7 @@ class GameState {
         this.isInChessAnimation = false; // 是否在棋子动画中（防止bringToFront破坏动画）
         this.isThreeSixesPenaltyActive = false; // 三次6惩罚是否正在执行中
         this.happyMode = false; // 欢乐模式标志
+        this.droneCell = null; // 中立无人机所在的主环格号（1~52），没有就是 null
 
         // 棋子数量配置
         this.pieceCount = 4; // 默认每个玩家4个棋子
@@ -321,6 +322,9 @@ class GameState {
         this.currentPlayerBeforePause = null;
         this.pausedThinkingTime = 0;
         this.pauseStartTime = null;
+
+        // 中立无人机的位置（主环绝对格号 1~52），没有就是 null
+        this.droneCell = null;
 
         // 重置所有棋子状态
         for (let player = 1; player <= 4; player++) {

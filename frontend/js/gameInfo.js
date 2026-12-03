@@ -265,7 +265,7 @@ class GameInfo {
         } else if (type === 'energy_gain') {
             if (messageData.data.source === 'happy_bonus') {
                 notificationText = this.formatCollisionAlert(player, messageData.data.targetPlayer, messageData.data.amount);
-            } else if (messageData.data.source !== 'kill' && messageData.data.source !== 'mysteryBox' && !isNonLocal) {
+            } else if (messageData.data.source !== 'kill' && messageData.data.source !== 'mysteryBox' && messageData.data.source !== 'drone' && !isNonLocal) {
                 notificationText = '';
             } else {
                 const amountStr = Number.isInteger(messageData.data.amount) ? messageData.data.amount : messageData.data.amount.toFixed(1);
@@ -281,11 +281,13 @@ class GameInfo {
                     notificationText = `${playerSpan}<span class="beat-text"> 击败 </span>${targetSpan} ${energySpan}`;
                 } else if (messageData.data.source === 'mysteryBox') {
                     notificationText = `${playerSpan}<span class="action-text"> 使用了 </span><span class="skill-name-text">[${itemNameOf('mysteryBox')}]</span> ${energySpan}`;
+                } else if (messageData.data.source === 'drone') {
+                    notificationText = `${playerSpan}<span class="action-text"> 击落了 </span><span class="skill-name-text">[${itemNameOf('drone')}]</span><span class="action-text">！</span> ${energySpan}`;
                 } else {
                     notificationText = `${playerSpan}<span class="action-text"> 获得 </span>${energySpan}`;
                 }
             }
-        } else if (type !== 'skill_usage' && type !== 'skill_result' && type !== 'energy_gain' && type !== 'chess_beat' && type !== 'collision_bonus' && type !== 'stack_collision' && type !== 'three_sixes_penalty' && type !== 'chess_finish' && type !== 'title_earned') {
+        } else if (type !== 'skill_usage' && type !== 'skill_result' && type !== 'energy_gain' && type !== 'chess_beat' && type !== 'collision_bonus' && type !== 'stack_collision' && type !== 'three_sixes_penalty' && type !== 'chess_finish' && type !== 'title_earned' && type !== 'drone_deploy' && type !== 'drone_hit' && type !== 'drone_collide' && type !== 'drone_teleport') {
             notificationText = '';
         }
 
@@ -351,6 +353,21 @@ class GameInfo {
 
             case 'energy_gain':
                 return this.formatEnergyGain(player, data.amount, data.source, data.targetPlayer);
+
+            case 'drone_deploy':
+                return this.formatDroneDeploy(player);
+
+            case 'drone_move':
+                return this.formatDroneMove(player, data.steps);
+
+            case 'drone_hit':
+                return this.formatDroneHit(player, data);
+
+            case 'drone_collide':
+                return this.formatDroneCollide(player, data);
+
+            case 'drone_teleport':
+                return this.formatDroneTeleport(player);
 
             case 'player_win':
                 return this.formatPlayerWin(player);
@@ -650,9 +667,88 @@ class GameInfo {
             actionSpan1 = `<span class="beat-text"> 击败 </span>${targetSpan}<span class="action-text">！获得 </span>`;
         } else if (source === 'mysteryBox') {
             actionSpan1 = `<span class="action-text"> 使用了 </span><span class="skill-name-text">[${itemNameOf('mysteryBox')}]</span><span class="action-text">，获得 </span>`;
+        } else if (source === 'drone') {
+            actionSpan1 = `<span class="action-text"> 击落了 </span><span class="skill-name-text">[${itemNameOf('drone')}]</span><span class="action-text">！获得 </span>`;
         }
 
         return `${playerSpan}${actionSpan1}${energySpan}${actionSpan2}`;
+    }
+
+    // 无人机：投放
+    formatDroneDeploy(player) {
+        const playerName = this.getPlayerName(player);
+        const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
+        const actionSpan = `<span class="action-text"> 投放了 </span>`;
+        const droneSpan = `<span class="skill-name-text">[${itemNameOf('drone')}]</span>`;
+        const exclamationSpan = `<span class="action-text">！</span>`;
+
+        return `${playerSpan}${actionSpan}${droneSpan}${exclamationSpan}`;
+    }
+
+    // 无人机：被操控前进
+    formatDroneMove(player, steps = 0) {
+        const playerName = this.getPlayerName(player);
+        const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
+        const actionSpan1 = `<span class="action-text"> 操控 </span>`;
+        const droneSpan = `<span class="skill-name-text">[${itemNameOf('drone')}]</span>`;
+        const actionSpan2 = `<span class="action-text"> 前进了 </span>`;
+        const stepsSpan = `<span class="teleport-distance-text">${steps}</span>`;
+        const actionSpan3 = `<span class="action-text"> 格</span>`;
+
+        return `${playerSpan}${actionSpan1}${droneSpan}${actionSpan2}${stepsSpan}${actionSpan3}`;
+    }
+
+    // 无人机：撞回棋子（敌方带积分行，自己的棋子不带）
+    formatDroneHit(player, data = {}) {
+        const playerName = this.getPlayerName(player);
+        const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
+        const actionSpan1 = `<span class="action-text"> 操控的 </span>`;
+        const droneSpan = `<span class="skill-name-text">[${itemNameOf('drone')}]</span>`;
+        const actionSpan2 = `<span class="beat-text"> 撞回了 </span>`;
+
+        const own = data.targetPlayer === player;
+        const targetSpan = own
+            ? `<span class="action-text">自己的棋子</span>`
+            : `<span class="player-text player-${data.targetPlayer}">${this.getPlayerName(data.targetPlayer)}</span><span class="action-text"> 的棋子</span>`;
+
+        const energy = Number(data.energy) || 0;
+        const energySpan = energy > 0
+            ? `<span class="action-text">！获得 </span><span class="energy-value-text">+${energy}积分</span>`
+            : `<span class="action-text">！</span>`;
+
+        return `${playerSpan}${actionSpan1}${droneSpan}${actionSpan2}${targetSpan}${energySpan}`;
+    }
+
+    // 无人机：与叠子同归于尽
+    formatDroneCollide(player, data = {}) {
+        const playerName = this.getPlayerName(player);
+        const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
+        const actionSpan1 = `<span class="action-text"> 操控的 </span>`;
+        const droneSpan = `<span class="skill-name-text">[${itemNameOf('drone')}]</span>`;
+        const actionSpan2 = `<span class="action-text"> 撞上了 </span>`;
+        const targetSpan = data.own === true
+            ? `<span class="action-text">自己的</span>`
+            : `<span class="player-text player-${data.targetPlayer}">${this.getPlayerName(data.targetPlayer)}</span><span class="action-text"> 的</span>`;
+        const stackSpan = `<span class="stack-text"> [${data.kind === 'shield' ? '护盾' : '叠子'}] </span>`;
+        const actionSpan3 = `<span class="action-text">，双方同归于尽！</span>`;
+
+        const energy = Number(data.energy) || 0;
+        const energySpan = energy > 0
+            ? `<span class="action-text">获得 </span><span class="energy-value-text">+${energy}积分</span>`
+            : '';
+
+        return `${playerSpan}${actionSpan1}${droneSpan}${actionSpan2}${targetSpan}${stackSpan}${actionSpan3}${energySpan}`;
+    }
+
+    // 无人机：被传送门传送到随机位置
+    formatDroneTeleport(player) {
+        const playerName = this.getPlayerName(player);
+        const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
+        const actionSpan1 = `<span class="action-text"> 把 </span>`;
+        const droneSpan = `<span class="skill-name-text">[${itemNameOf('drone')}]</span>`;
+        const actionSpan2 = `<span class="action-text"> 传送到了随机位置</span>`;
+
+        return `${playerSpan}${actionSpan1}${droneSpan}${actionSpan2}`;
     }
 
     // 格式化玩家获胜消息
@@ -936,6 +1032,51 @@ class GameInfo {
         }, skipSync, false, merge ? { element: merge.element, html: this.formatEnergyGain(player, amount, source, targetPlayer) } : null);
 
         if (merge) this._skillLine = null;
+    }
+
+    // 无人机：投放
+    addDroneDeploy(player, skipSync = false, skipNotify = false) {
+        this.addMessage({
+            type: 'drone_deploy',
+            player: player,
+            data: {}
+        }, skipSync, skipNotify);
+    }
+
+    // 无人机：被操控前进
+    addDroneMove(player, steps, skipSync = false, skipNotify = false) {
+        this.addMessage({
+            type: 'drone_move',
+            player: player,
+            data: { steps }
+        }, skipSync, skipNotify);
+    }
+
+    // 无人机：撞回棋子（targetPlayer 与操控者相同表示撞的是自己的棋子）
+    addDroneHit(player, targetPlayer, energy = 0, skipSync = false, skipNotify = false) {
+        this.addMessage({
+            type: 'drone_hit',
+            player: player,
+            data: { targetPlayer, energy }
+        }, skipSync, skipNotify);
+    }
+
+    // 无人机：与叠子/护盾同归于尽
+    addDroneCollide(player, targetPlayer, energy = 0, own = false, kind = 'stack', skipSync = false, skipNotify = false) {
+        this.addMessage({
+            type: 'drone_collide',
+            player: player,
+            data: { targetPlayer, energy, own, kind }
+        }, skipSync, skipNotify);
+    }
+
+    // 无人机：被传送门传送到随机位置
+    addDroneTeleport(player, skipSync = false, skipNotify = false) {
+        this.addMessage({
+            type: 'drone_teleport',
+            player: player,
+            data: {}
+        }, skipSync, skipNotify);
     }
 
     // 便捷方法：添加棋子完成信息

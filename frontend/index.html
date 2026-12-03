@@ -200,19 +200,9 @@
                                                     <span class="toggle-slider"></span>
                                                 </label>
                                             </div>
-                                            <!-- 道具模式的起手积分 -->
-                                            <div class="initial-energy" id="localInitialEnergy" style="display: none;">
-                                                <div class="initial-energy-head"><span>初始积分</span><span class="initial-energy-value" id="localInitialEnergyValue">0</span></div>
-                                                <input type="range" class="initial-energy-slider" id="localInitialEnergySlider" min="0" max="5" step="1" value="0">
-                                            </div>
-                                            <!-- 道具模式的积分上限 -->
-                                            <div class="initial-energy" id="localMaxEnergy" style="display: none;">
-                                                <div class="initial-energy-head"><span>积分上限</span><span class="initial-energy-value" id="localMaxEnergyValue">100</span></div>
-                                                <input type="range" class="initial-energy-slider" id="localMaxEnergySlider" min="100" max="500" step="50" value="100">
-                                            </div>
-                                            <!-- 道具选择 -->
-                                            <div class="initial-energy" id="localItemSelect" style="display: none;">
-                                                <button type="button" class="item-select-btn" id="localItemSelectBtn">选择道具</button>
+                                            <!-- 道具设置入口（初始积分 / 积分上限 / 启用道具都在弹窗里） -->
+                                            <div class="initial-energy" id="localItemSettings" style="display: none;">
+                                                <button type="button" class="item-select-btn" id="localItemSettingsBtn">道具设置</button>
                                             </div>
                                         </div>
                                     </div>
@@ -287,6 +277,11 @@
                                                         type="button">公开</button>
                                                     <button class="privacy-toggle-btn" id="roomPrivacyPrivateBtn"
                                                         type="button">私密</button>
+                                                </div>
+                                                <div class="room-info-extra" id="roomInfoExtra" style="display: none;">
+                                                    <div class="room-info-line" id="roomEnergyInfo">初始积分：0/100</div>
+                                                    <div class="room-info-line" id="roomItemInfo">本局道具：<span
+                                                            class="room-item-icons" id="roomItemIcons"></span></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -429,19 +424,9 @@
                                                             <span class="toggle-slider"></span>
                                                         </label>
                                                     </div>
-                                                    <!-- 道具模式的起手积分 -->
-                                                    <div class="initial-energy" id="onlineInitialEnergy" style="display: none;">
-                                                        <div class="initial-energy-head"><span>初始积分</span><span class="initial-energy-value" id="onlineInitialEnergyValue">0</span></div>
-                                                        <input type="range" class="initial-energy-slider" id="onlineInitialEnergySlider" min="0" max="5" step="1" value="0">
-                                                    </div>
-                                                    <!-- 道具模式的积分上限 -->
-                                                    <div class="initial-energy" id="onlineMaxEnergy" style="display: none;">
-                                                        <div class="initial-energy-head"><span>积分上限</span><span class="initial-energy-value" id="onlineMaxEnergyValue">100</span></div>
-                                                        <input type="range" class="initial-energy-slider" id="onlineMaxEnergySlider" min="100" max="500" step="50" value="100">
-                                                    </div>
-                                                    <!-- 道具选择 -->
-                                                    <div class="initial-energy" id="onlineItemSelect" style="display: none;">
-                                                        <button type="button" class="item-select-btn" id="onlineItemSelectBtn">选择道具</button>
+                                                    <!-- 道具设置入口（初始积分 / 积分上限 / 启用道具都在弹窗里） -->
+                                                    <div class="initial-energy" id="onlineItemSettings" style="display: none;">
+                                                        <button type="button" class="item-select-btn" id="onlineItemSettingsBtn">道具设置</button>
                                                     </div>
                                                 </div>
                                             </div>
@@ -623,19 +608,9 @@
                                                     <span class="toggle-slider"></span>
                                                 </label>
                                             </div>
-                                            <!-- 道具模式的起手积分 -->
-                                            <div class="initial-energy" id="aiInitialEnergy" style="display: none;">
-                                                <div class="initial-energy-head"><span>初始积分</span><span class="initial-energy-value" id="aiInitialEnergyValue">0</span></div>
-                                                <input type="range" class="initial-energy-slider" id="aiInitialEnergySlider" min="0" max="5" step="1" value="0">
-                                            </div>
-                                            <!-- 道具模式的积分上限 -->
-                                            <div class="initial-energy" id="aiMaxEnergy" style="display: none;">
-                                                <div class="initial-energy-head"><span>积分上限</span><span class="initial-energy-value" id="aiMaxEnergyValue">100</span></div>
-                                                <input type="range" class="initial-energy-slider" id="aiMaxEnergySlider" min="100" max="500" step="50" value="100">
-                                            </div>
-                                            <!-- 道具选择 -->
-                                            <div class="initial-energy" id="aiItemSelect" style="display: none;">
-                                                <button type="button" class="item-select-btn" id="aiItemSelectBtn">选择道具</button>
+                                            <!-- 道具设置入口（初始积分 / 积分上限 / 启用道具都在弹窗里） -->
+                                            <div class="initial-energy" id="aiItemSettings" style="display: none;">
+                                                <button type="button" class="item-select-btn" id="aiItemSettingsBtn">道具设置</button>
                                             </div>
                                         </div>
                                     </div>
@@ -810,7 +785,7 @@
                                         <div class="mechanism-item energy-item">
                                             <h5><span class="energy-value-text">积分</span></h5>
                                             <div class="sub-content-item energy-sub-item">
-                                                <p>击败对手棋子可获得积分，单次得分 =（基础 <span class="energy-value-text">15</span> 分 + 对手棋子完成度加成）× 棋子数量系数，积分上限可在开局设置（<span class="energy-value-text">100~500</span>，默认为 <span class="energy-value-text">100</span>）。</p>
+                                                <p>击败对手棋子可获得积分，单次得分 =（基础 <span class="energy-value-text">15</span> 分 + 对手棋子完成度加成）× 棋子数量系数，积分上限可由房主设置（<span class="energy-value-text">100~500</span>）。</p>
                                                 <p>遥控骰子造成的击败不能获取积分。</p>
                                             </div>
                                         </div>
@@ -843,8 +818,14 @@
 
                                             <div class="sub-content-item props-sub-item">
                                                 <p><strong>5.护盾</strong></p>
-                                                <p class="beat-detail">消耗 <span class="energy-value-text">40</span> 积分，为己方一颗主轨道上的棋子开启护盾，本回合结束。</p>
-                                                <p class="beat-detail">带盾棋子对敌方等同 <span class="stack-text">[叠子]</span>：越过会被弹回，正好停上则同归于尽；护盾只挡敌人，自己人可以正常叠上去。</p>
+                                                <p class="beat-detail">消耗 <span class="energy-value-text">40</span> 积分，为己方一颗主轨道上的棋子开启护盾。</p>
+                                                <p class="beat-detail">护盾效果等同 <span class="stack-text">[叠子]</span>：越过会被弹回，正好停上则同归于尽；护盾在该棋子移动、被撞时失效。</p>
+                                            </div>
+
+                                            <div class="sub-content-item props-sub-item">
+                                                <p><strong>6.无人机</strong></p>
+                                                <p class="beat-detail">消耗 <span class="energy-value-text">60</span> 积分，在主轨道随机空位投放一架中立无人机。</p>
+                                                <p class="beat-detail">所有玩家可操控它前进，以及击败他人棋子获取积分；击落它可获得 <span class="energy-value-text">60</span> 积分。场上只能存在一架，欢乐模式不可用。</p>
                                             </div>
                                         </div>
                                     </div>
@@ -967,14 +948,45 @@
                 <div class="mode-rule-section">
                     <h3>道具模式</h3>
                     <ul>
-                        <li>击败对手棋子可获得积分，单次得分 =（基础 15 分 + 对手棋子完成度加成）× 棋子数量系数，积分上限可在开局设置，范围 100~500，默认为 100。</li>
+                        <li>击败对手棋子可获得积分，单次得分 =（基础 15 分 + 对手棋子完成度加成）× 棋子数量系数，积分上限可由房主设置（100~500）。</li>
                         <li>遥控骰子造成的击败不能获取积分。</li>
                         <li>消耗积分兑换道具，在投掷前使用：</li>
-                        <li class="sub-item">盲盒（15 分）— 随机获得 0~40 积分；开盒后本回合立即结束，自身积分 ≥ 40 时不可使用</li>
-                        <li class="sub-item">传送门（40 分）— 将己方一颗不在基地、也未到终点的棋子传送到随机空位上；传送后本回合结束，不触发跳子或飞棋</li>
-                        <li class="sub-item">多面骰子（50 分）— 投掷 1~12 随机点数；不参与连投奖励，也不计入连投惩罚</li>
-                        <li class="sub-item">遥控骰子（70 分）— 可指定 1~6 任意点数；与多面骰子相同，不参与连投奖励，也不计入连投惩罚</li>
-                        <li class="sub-item">护盾（40 分）— 为己方一颗主轨道上的棋子开启护盾，本回合结束；带盾棋子对敌方等同叠子，越过会被弹回、正好停上则同归于尽，护盾只挡敌人</li>
+                        <li class="sub-item mode-item-details-li">
+                            <details class="mode-item-details">
+                                <summary><span class="mode-item-icon" data-item="mysteryBox"></span>盲盒（15 分）</summary>
+                                <p>随机获得 0~40 积分；开盒后本回合立即结束，自身积分 ≥ 40 时不可使用</p>
+                            </details>
+                        </li>
+                        <li class="sub-item mode-item-details-li">
+                            <details class="mode-item-details">
+                                <summary><span class="mode-item-icon" data-item="teleport"></span>传送门（40 分）</summary>
+                                <p>将己方一颗不在基地、也未到终点的棋子传送到随机空位上；传送后本回合结束，不触发跳子或飞棋</p>
+                            </details>
+                        </li>
+                        <li class="sub-item mode-item-details-li">
+                            <details class="mode-item-details">
+                                <summary><span class="mode-item-icon" data-item="polyhedral-dice"></span>多面骰子（50 分）</summary>
+                                <p>投掷 1~12 随机点数；不参与连投奖励，也不计入连投惩罚</p>
+                            </details>
+                        </li>
+                        <li class="sub-item mode-item-details-li">
+                            <details class="mode-item-details">
+                                <summary><span class="mode-item-icon" data-item="remote-dice"></span>遥控骰子（70 分）</summary>
+                                <p>可指定 1~6 任意点数；与多面骰子相同，不参与连投奖励，也不计入连投惩罚</p>
+                            </details>
+                        </li>
+                        <li class="sub-item mode-item-details-li">
+                            <details class="mode-item-details">
+                                <summary><span class="mode-item-icon" data-item="shield"></span>护盾（40 分）</summary>
+                                <p>为己方一颗主轨道上的棋子开启护盾，效果等同叠子：越过会被弹回，正好停上则同归于尽；护盾在该棋子移动、被撞时失效</p>
+                            </details>
+                        </li>
+                        <li class="sub-item mode-item-details-li">
+                            <details class="mode-item-details">
+                                <summary><span class="mode-item-icon" data-item="drone"></span>无人机（60 分）</summary>
+                                <p>在主轨道随机空位投放一架中立无人机；所有玩家可操控它前进，以及击败他人棋子获取积分；击落它可获得 60 积分；场上只能存在一架，欢乐模式不可用</p>
+                            </details>
+                        </li>
                     </ul>
                 </div>
                 <div class="mode-rule-section">
@@ -990,15 +1002,23 @@
         </div>
     </div>
 
-    <!-- 道具选择弹窗 -->
+    <!-- 道具设置弹窗：初始积分、积分上限与启用道具 -->
     <div class="mode-rules-overlay" id="itemSelectModal" style="display:none;">
         <div class="mode-rules-popup item-select-popup">
             <div class="mode-rules-popup-header">
-                <h2>选择道具</h2>
+                <h2>道具设置</h2>
                 <button class="mode-rules-close" id="itemSelectCloseBtn" type="button">&times;</button>
             </div>
             <div class="mode-rules-popup-body">
-                <div class="item-select-tip">勾选 1~4 个道具参战</div>
+                <div class="initial-energy">
+                    <div class="initial-energy-head"><span>初始积分</span><span class="initial-energy-value" id="itemSettingsInitialValue">0</span></div>
+                    <input type="range" class="initial-energy-slider" id="itemSettingsInitialSlider" min="0" max="5" step="1" value="0">
+                </div>
+                <div class="initial-energy">
+                    <div class="initial-energy-head"><span>积分上限</span><span class="initial-energy-value" id="itemSettingsMaxValue">100</span></div>
+                    <input type="range" class="initial-energy-slider" id="itemSettingsMaxSlider" min="100" max="500" step="50" value="100">
+                </div>
+                <div class="item-select-tip">勾选 1~4 个作为本局道具</div>
                 <div class="item-select-list" id="itemSelectList"></div>
                 <div class="item-select-actions">
                     <button class="modal-btn secondary" id="itemSelectCancelBtn" type="button">取消</button>

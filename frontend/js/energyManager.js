@@ -81,7 +81,7 @@ class EnergyManager {
      * @param {number} targetChessIndex - 被击败的棋子索引（可选）
      * @param {number} delay - 粒子动画延迟（可选）
      */
-    addEnergy(player, amount, source = 'mysteryBox', targetPlayer = null, targetChessIndex = null, delay = 0, skipLineSync = false) {
+    addEnergy(player, amount, source = 'mysteryBox', targetPlayer = null, targetChessIndex = null, delay = 0, skipLineSync = false, skipLine = false) {
         if (!this.skillModeEnabled) {
             return;
         }
@@ -99,7 +99,7 @@ class EnergyManager {
         const isReplayMode = window.gameInstance && window.gameInstance.chessPiece && window.gameInstance.chessPiece._isNetworkReplayMode;
         
         // 发送积分获取的gameInfo消息（skipLineSync：这条各端都能从事件流自己算出，不必再中转一次）
-        if (window.gameInfo && !isReplayMode) {
+        if (window.gameInfo && !isReplayMode && !skipLine) {
             window.gameInfo.addEnergyGain(player, Math.round(amount), skipLineSync, source, targetPlayer, targetChessIndex);
         }
 

@@ -214,6 +214,38 @@ class ChessPiece {
         }
     }
 
+    /** 传送门选无人机：联机只报意图，单机交给共享引擎 */
+    async handleDroneTeleport(player) {
+        if (this.gameState.isOnlineMultiplayer && window.gameInstance && window.gameInstance.multiplayerGameManager) {
+            this.exitTeleportMode();
+            this.gameState.setChessMoving(true);
+            window.gameInstance.multiplayerGameManager.sendIntent({ type: 'teleport', drone: true });
+            return;
+        }
+        await this.handleEngineDroneTeleport(player);
+    }
+
+    /** 引擎驱动的无人机传送：目标与落点都由引擎裁决 */
+    async handleEngineDroneTeleport(player) {
+        this.exitTeleportMode();
+        this.gameState.setChessMoving(true);
+        try {
+            const { events } = engineAdapter.teleportDrone();
+            await enginePlayback.play(events);
+            engineAdapter.projectTo(this.gameState);
+            this.gameState.canReroll = false;
+            this.handleMoveComplete(player);
+            this.uiUpdater.updateUI();
+        } catch (error) {
+            console.error('引擎拒绝无人机传送:', error);
+            import('./skillManager.js').then(module => module.skillManager?.showNotification(error.message));
+            engineAdapter.projectTo(this.gameState);
+            this.uiUpdater.updateUI();
+        } finally {
+            this.gameState.setChessMoving(false);
+        }
+    }
+
     /**
      * 退出传送门模式
      * @param {Object} [options]
@@ -308,6 +340,51 @@ class ChessPiece {
     /** 退出护盾选子模式 */
     exitShieldMode({ notifyServer = false } = {}) {
         window.gameInstance?.skillManager?.exitShieldMode({ notifyServer });
+    }
+
+    /** 点选无人机：联机只报意图，单机交给共享引擎 */
+    async handleDroneMove(player) {
+        if (this.gameState.isOnlineMultiplayer && window.gameInstance && window.gameInstance.multiplayerGameManager) {
+            this.gameState.setChessMoving(true);
+            window.gameInstance.multiplayerGameManager.sendIntent({ type: 'drone' });
+            return;
+        }
+        await this.handleEngineDrone(player);
+    }
+
+    /** 引擎驱动的无人机移动：沿主环前进并回放事件流 */
+    async handleEngineDrone(player) {
+        this.gameState.setChessMoving(true);
+        try {
+            const { events } = engineAdapter.drone();
+            await enginePlayback.play(events);
+            engineAdapter.projectTo(this.gameState);
+            this.clearClickDebounce();
+
+            const state = engineAdapter.state;
+            if (state.phase === 'ended') {
+                this.gameState.recordGameEndTime();
+                if (window.progressDisplay) {
+                    this.gameState.saveProgressSnapshot();
+                }
+                setTimeout(() => {
+                    if (window.main && window.main.settlementModal) {
+                        window.main.settlementModal.show(state.winner);
+                    }
+                }, 1000);
+            } else {
+                this.gameState.canReroll = !events.some((event) => event.type === 'turn');
+                this.handleMoveComplete(player);
+            }
+
+            this.uiUpdater.updateUI();
+        } catch (error) {
+            console.error('引擎拒绝本次无人机移动:', error);
+            engineAdapter.projectTo(this.gameState);
+            this.uiUpdater.updateUI();
+        } finally {
+            this.gameState.setChessMoving(false);
+        }
     }
 
     /**

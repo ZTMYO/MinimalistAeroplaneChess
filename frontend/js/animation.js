@@ -241,6 +241,67 @@ class Animation {
     }
 
     /**
+     * 无人机在主环上的屏幕坐标：格子 1~50 用玩家1的基准坐标取反，
+     * 51/52 是两个玩家1到不了的环格，直接按棋盘标注的位置放。
+     * 格号 0 是前端约定的无人机基地（棋盘正中心），引擎不会给它这个位置。
+     */
+    droneTrackPosition(cell) {
+        if (!Number.isInteger(cell)) return null;
+        if (cell === 0) return { x: 0, y: 0 };
+        if (cell === 51) return { x: 12, y: -80 };
+        if (cell === 52) return { x: 24, y: -80 };
+        const trackPos = this.gameState.mainTrack[cell];
+        return trackPos ? { x: -trackPos.x, y: -trackPos.y } : null;
+    }
+
+    /** 无人机压到别的棋子上时保持在上层（棋子移动会把自己 append 到最后） */
+    bringDroneToFront() {
+        const element = document.getElementById('dronePiece');
+        if (!element || !element.parentNode) return;
+        if (element.parentNode.lastChild !== element) {
+            element.parentNode.appendChild(element);
+        }
+    }
+
+    updateDronePosition(cell, animate = true) {
+        const element = document.getElementById('dronePiece');
+        if (!element) return;
+        const pos = this.droneTrackPosition(cell);
+        if (!pos) {
+            element.style.display = 'none';
+            return;
+        }
+        const firstShow = element.style.display === 'none';
+        element.style.display = '';
+        element.classList.toggle('no-transition', !animate || firstShow);
+        element.classList.toggle('chess-transition', animate && !firstShow);
+        element.setAttribute('x', pos.x - 5.6);
+        element.setAttribute('y', pos.y - 5.6);
+        this.updateDroneShadow();
+    }
+
+    /** 无人机没有自转，阴影只需抵消棋盘旋转，始终朝屏幕正下方 */
+    updateDroneShadow() {
+        const element = document.getElementById('dronePiece');
+        if (!element) return;
+        const rad = (this.getRotationOffset() * Math.PI) / 180;
+        const dx = Math.sin(rad).toFixed(3);
+        const dy = Math.cos(rad).toFixed(3);
+        element.style.filter = `drop-shadow(${dx}px ${dy}px 0.5px var(--shadow-2))`;
+    }
+
+    syncDroneFromState() {
+        const cell = this.gameState.droneCell;
+        if (!Number.isInteger(cell)) {
+            const element = document.getElementById('dronePiece');
+            if (element) element.style.display = 'none';
+            return;
+        }
+        this.bringDroneToFront();
+        this.updateDronePosition(cell, true);
+    }
+
+    /**
      * 将棋子移动到完成位置
      */
     moveChessToFinish(player, chessIndex, skipSync = false) {

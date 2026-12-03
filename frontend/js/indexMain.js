@@ -288,6 +288,11 @@ class PlayerSetup {
             local: DEFAULT_ENABLED_ITEMS.slice(),
             online: DEFAULT_ENABLED_ITEMS.slice()
         };
+        this.energyConfig = {
+            ai: { initialEnergy: 0, maxEnergy: 100 },
+            local: { initialEnergy: 0, maxEnergy: 100 },
+            online: { initialEnergy: 0, maxEnergy: 100 }
+        };
         this.itemSelectPrefix = null;
         this.itemSelectDraft = null;
         this.currentMode = null;
@@ -297,154 +302,18 @@ class PlayerSetup {
     init() {
         this.setupModeSelection();
         this.setupLocalMultiplayerConfig();
-        this.setupInitialEnergySliders();
-        this.setupItemSelectModal();
+        this.setupItemSettingsModal();
+        this.initModeRuleIcons();
     }
 
-    /* 起手积分与积分上限滑块：勾了道具模式才露出来。
-     * 上限为 100 时起手积分沿用原来的 0/15/30/50/70/100 六档；
-     * 上限调高后改为 0 到上限每 50 一档，始终不超过上限。 */
-    setupInitialEnergySliders() {
-        const groups = [
-            { prefix: 'ai', checkboxId: 'aiSkillModeCheckbox' },
-            { prefix: 'local', checkboxId: 'localSkillModeCheckbox' },
-            { prefix: 'online', checkboxId: 'skillModeCheckbox' }
-        ];
-
-        const syncers = [];
-        groups.forEach(({ prefix, checkboxId }) => {
-            const initialBox = document.getElementById(`${prefix}InitialEnergy`);
-            const initialSlider = document.getElementById(`${prefix}InitialEnergySlider`);
-            const initialValueEl = document.getElementById(`${prefix}InitialEnergyValue`);
-            const capBox = document.getElementById(`${prefix}MaxEnergy`);
-            const capSlider = document.getElementById(`${prefix}MaxEnergySlider`);
-            const capValueEl = document.getElementById(`${prefix}MaxEnergyValue`);
-            const checkbox = document.getElementById(checkboxId);
-            if (!initialBox || !initialSlider || !capBox || !capSlider) return;
-
-            // 滑块当前模式：step=1 表示按六档索引，step=50 表示直接存积分值
-            const isTierMode = () => initialSlider.step === '1';
-            const currentInitialEnergy = () => {
-                const value = Number(initialSlider.value) || 0;
-                return isTierMode() ? (ENERGY_PRESET_STEPS[value] || 0) : value;
-            };
-
-            const syncInitial = () => {
-                if (isTierMode()) {
-                    const index = Number(initialSlider.value) || 0;
-                    if (initialValueEl) initialValueEl.textContent = String(ENERGY_PRESET_STEPS[index] || 0);
-                    initialSlider.style.setProperty('--fill', `${(index / (ENERGY_PRESET_STEPS.length - 1)) * 100}%`);
-                    return;
-                }
-                const max = Number(initialSlider.max) || 100;
-                const value = Number(initialSlider.value) || 0;
-                if (initialValueEl) initialValueEl.textContent = String(value);
-                initialSlider.style.setProperty('--fill', `${max > 0 ? (value / max) * 100 : 0}%`);
-            };
-
-            // 按上限决定起手积分的档位方案，并保留当前选中的积分尽量不变
-            const applyInitialMode = (cap) => {
-                const energy = currentInitialEnergy();
-                if (cap <= ENERGY_PRESET_STEPS[ENERGY_PRESET_STEPS.length - 1]) {
-                    // 上限还是 100：沿用原来的六档
-                    initialSlider.min = '0';
-                    initialSlider.max = String(ENERGY_PRESET_STEPS.length - 1);
-                    initialSlider.step = '1';
-                    let best = 0;
-                    ENERGY_PRESET_STEPS.forEach((step, index) => {
-                        if (Math.abs(step - energy) < Math.abs(ENERGY_PRESET_STEPS[best] - energy)) best = index;
-                    });
-                    initialSlider.value = String(best);
-                } else {
-                    // 上限被调高：0 到上限每 50 一档，超出的值压回上限
-                    initialSlider.min = '0';
-                    initialSlider.max = String(cap);
-                    initialSlider.step = '50';
-                    const snapped = Math.max(0, Math.min(cap, Math.round(energy / 50) * 50));
-                    initialSlider.value = String(snapped);
-                }
-                syncInitial();
-            };
-
-            const syncCap = () => {
-                const min = Number(capSlider.min) || 100;
-                const max = Number(capSlider.max) || 500;
-                const value = Number(capSlider.value) || min;
-                if (capValueEl) capValueEl.textContent = String(value);
-                capSlider.style.setProperty('--fill', `${((value - min) / (max - min)) * 100}%`);
-                applyInitialMode(value);
-            };
-
-            const syncAll = () => {
-                const visible = checkbox && checkbox.checked;
-                initialBox.style.display = visible ? 'block' : 'none';
-                capBox.style.display = visible ? 'block' : 'none';
-                syncCap();
-            };
-
-            initialSlider.addEventListener('input', syncInitial);
-            capSlider.addEventListener('input', syncCap);
-            checkbox?.addEventListener('change', syncAll);
-            syncAll();
-            syncers.push(syncAll);
+    initModeRuleIcons() {
+        document.querySelectorAll('#modeRulesModal .mode-item-icon').forEach((slot) => {
+            slot.innerHTML = itemIconSvg(slot.dataset.item);
         });
-
-        // 房间设置回填时（建房 / 加入 / 重进）也要把滑块拉回原样，事件触发不到这里
-        window.syncInitialEnergySliders = () => syncers.forEach((sync) => sync());
     }
 
-    /* 读当前选中的起手积分（没开道具模式就是 0） */
-    readInitialEnergy(sliderId, checkboxId) {
-        const slider = document.getElementById(sliderId);
-        const checkbox = document.getElementById(checkboxId);
-        if (!slider || !checkbox || !checkbox.checked) return 0;
-        const value = Number(slider.value) || 0;
-        return slider.step === '1' ? (ENERGY_PRESET_STEPS[value] || 0) : value;
-    }
-
-    /* 读当前选中的积分上限（没开道具模式就是默认 100） */
-    readMaxEnergy(sliderId, checkboxId) {
-        const slider = document.getElementById(sliderId);
-        const checkbox = document.getElementById(checkboxId);
-        if (!slider || !checkbox || !checkbox.checked) return 100;
-        return Number(slider.value) || 100;
-    }
-
-    /* 从上次的配置里恢复起手积分：按当前档位方案对齐，且不超过上限 */
-    restoreInitialEnergy(sliderId, checkboxId, energy) {
-        const slider = document.getElementById(sliderId);
-        if (slider) {
-            const target = Number(energy) || 0;
-            if (slider.step === '1') {
-                let best = 0;
-                ENERGY_PRESET_STEPS.forEach((step, index) => {
-                    if (Math.abs(step - target) < Math.abs(ENERGY_PRESET_STEPS[best] - target)) best = index;
-                });
-                slider.value = String(best);
-            } else {
-                const max = Number(slider.max) || 100;
-                const snapped = Math.round(target / 50) * 50;
-                slider.value = String(Math.max(0, Math.min(max, snapped)));
-            }
-            slider.dispatchEvent(new Event('input'));
-        }
-        document.getElementById(checkboxId)?.dispatchEvent(new Event('change'));
-    }
-
-    /* 从上次的配置里恢复积分上限：值夹在滑块范围内，显示数值一起对齐 */
-    restoreMaxEnergy(sliderId, checkboxId, cap) {
-        const slider = document.getElementById(sliderId);
-        if (slider) {
-            const min = Number(slider.min) || 100;
-            const max = Number(slider.max) || 500;
-            const value = Math.max(min, Math.min(max, Number(cap) || 100));
-            slider.value = String(value);
-            slider.dispatchEvent(new Event('input'));
-        }
-        document.getElementById(checkboxId)?.dispatchEvent(new Event('change'));
-    }
-
-    setupItemSelectModal() {
+    /* 道具设置弹窗：初始积分、积分上限与启用道具共用一套界面，三个面板只留一个入口按钮 */
+    setupItemSettingsModal() {
         const modal = document.getElementById('itemSelectModal');
         const list = document.getElementById('itemSelectList');
         if (!modal || !list) return;
@@ -460,27 +329,33 @@ class PlayerSetup {
             const row = event.target.closest('.item-select-row');
             if (row) this.toggleItemSelect(row.dataset.item);
         });
-        const itemSelectSyncers = [];
-        document.getElementById('itemSelectConfirmBtn')?.addEventListener('click', () => this.confirmItemSelect());
-        document.getElementById('itemSelectCloseBtn')?.addEventListener('click', () => this.hideItemSelectModal());
-        document.getElementById('itemSelectCancelBtn')?.addEventListener('click', () => this.hideItemSelectModal());
+
+        const capSlider = document.getElementById('itemSettingsMaxSlider');
+        const initialSlider = document.getElementById('itemSettingsInitialSlider');
+        capSlider?.addEventListener('input', () => this.handleEnergyCapInput());
+        initialSlider?.addEventListener('input', () => this.syncEnergySliders());
+
+        document.getElementById('itemSelectConfirmBtn')?.addEventListener('click', () => this.confirmItemSettings());
+        document.getElementById('itemSelectCloseBtn')?.addEventListener('click', () => this.hideItemSettingsModal());
+        document.getElementById('itemSelectCancelBtn')?.addEventListener('click', () => this.hideItemSettingsModal());
         modal.addEventListener('click', (event) => {
-            if (event.target === modal) this.hideItemSelectModal();
+            if (event.target === modal) this.hideItemSettingsModal();
         });
 
+        const settingsSyncers = [];
         [['ai', 'aiSkillModeCheckbox'], ['local', 'localSkillModeCheckbox'], ['online', 'skillModeCheckbox']].forEach(([prefix, checkboxId]) => {
-            const row = document.getElementById(`${prefix}ItemSelect`);
+            const row = document.getElementById(`${prefix}ItemSettings`);
             const checkbox = document.getElementById(checkboxId);
             const syncVisible = () => {
                 if (row) row.style.display = checkbox && checkbox.checked ? 'block' : 'none';
             };
             checkbox?.addEventListener('change', syncVisible);
             syncVisible();
-            itemSelectSyncers.push(syncVisible);
-            document.getElementById(`${prefix}ItemSelectBtn`)?.addEventListener('click', () => this.showItemSelectModal(prefix));
+            settingsSyncers.push(syncVisible);
+            document.getElementById(`${prefix}ItemSettingsBtn`)?.addEventListener('click', () => this.showItemSettingsModal(prefix));
         });
 
-        window.syncItemSelectRows = () => itemSelectSyncers.forEach((sync) => sync());
+        window.syncItemSettingsRows = () => settingsSyncers.forEach((sync) => sync());
     }
 
     getItemSelection(prefix) {
@@ -492,6 +367,92 @@ class PlayerSetup {
         if (!this.enabledItems) this.enabledItems = {};
         this.enabledItems[prefix] = normalizeEnabledItems(enabledItems);
         return this.enabledItems[prefix];
+    }
+
+    getEnergyConfig(prefix) {
+        const cfg = this.energyConfig && this.energyConfig[prefix];
+        return {
+            initialEnergy: Number(cfg && cfg.initialEnergy) || 0,
+            maxEnergy: Math.max(100, Math.min(500, Number(cfg && cfg.maxEnergy) || 100))
+        };
+    }
+
+    setEnergyConfig(prefix, config = {}) {
+        if (!this.energyConfig) this.energyConfig = {};
+        const maxEnergy = Math.max(100, Math.min(500, Number(config.maxEnergy) || 100));
+        const initialEnergy = Math.max(0, Math.min(maxEnergy, Number(config.initialEnergy) || 0));
+        this.energyConfig[prefix] = { initialEnergy, maxEnergy };
+        return this.energyConfig[prefix];
+    }
+
+    /* 上限 100 时初始积分沿用六档；调高后改成 0 到上限每 50 一档 */
+    syncEnergySliders() {
+        const capSlider = document.getElementById('itemSettingsMaxSlider');
+        const initialSlider = document.getElementById('itemSettingsInitialSlider');
+        const capValueEl = document.getElementById('itemSettingsMaxValue');
+        const initialValueEl = document.getElementById('itemSettingsInitialValue');
+        if (!capSlider || !initialSlider) return;
+
+        const cap = Number(capSlider.value) || 100;
+        const initial = this.readInitialFromSlider();
+        if (capValueEl) capValueEl.textContent = String(cap);
+        if (initialValueEl) initialValueEl.textContent = String(initial);
+        capSlider.style.setProperty('--fill', `${((cap - 100) / 400) * 100}%`);
+        if (initialSlider.step === '1') {
+            const index = Number(initialSlider.value) || 0;
+            initialSlider.style.setProperty('--fill', `${(index / (ENERGY_PRESET_STEPS.length - 1)) * 100}%`);
+        } else {
+            const max = Number(initialSlider.max) || 100;
+            initialSlider.style.setProperty('--fill', `${max > 0 ? (initial / max) * 100 : 0}%`);
+        }
+    }
+
+    readInitialFromSlider() {
+        const slider = document.getElementById('itemSettingsInitialSlider');
+        if (!slider) return 0;
+        const value = Number(slider.value) || 0;
+        return slider.step === '1' ? (ENERGY_PRESET_STEPS[value] || 0) : value;
+    }
+
+    readEnergyFromSliders() {
+        const capSlider = document.getElementById('itemSettingsMaxSlider');
+        const cap = Math.max(100, Math.min(500, Number(capSlider && capSlider.value) || 100));
+        return { initialEnergy: Math.min(this.readInitialFromSlider(), cap), maxEnergy: cap };
+    }
+
+    applyEnergyToSliders({ initialEnergy = 0, maxEnergy = 100 } = {}) {
+        const capSlider = document.getElementById('itemSettingsMaxSlider');
+        const initialSlider = document.getElementById('itemSettingsInitialSlider');
+        if (!capSlider || !initialSlider) return;
+        const cap = Math.max(100, Math.min(500, Number(maxEnergy) || 100));
+        const energy = Math.max(0, Math.min(cap, Number(initialEnergy) || 0));
+        capSlider.value = String(cap);
+
+        if (cap <= ENERGY_PRESET_STEPS[ENERGY_PRESET_STEPS.length - 1]) {
+            initialSlider.min = '0';
+            initialSlider.max = String(ENERGY_PRESET_STEPS.length - 1);
+            initialSlider.step = '1';
+            let best = 0;
+            ENERGY_PRESET_STEPS.forEach((step, index) => {
+                if (Math.abs(step - energy) < Math.abs(ENERGY_PRESET_STEPS[best] - energy)) best = index;
+            });
+            initialSlider.value = String(best);
+        } else {
+            initialSlider.min = '0';
+            initialSlider.max = String(cap);
+            initialSlider.step = '50';
+            initialSlider.value = String(Math.min(cap, Math.max(0, Math.round(energy / 50) * 50)));
+        }
+        this.syncEnergySliders();
+    }
+
+    handleEnergyCapInput() {
+        const capSlider = document.getElementById('itemSettingsMaxSlider');
+        if (!capSlider) return;
+        this.applyEnergyToSliders({
+            maxEnergy: Number(capSlider.value) || 100,
+            initialEnergy: this.readInitialFromSlider()
+        });
     }
 
     toggleItemSelect(itemId) {
@@ -514,32 +475,34 @@ class PlayerSetup {
         });
     }
 
-    showItemSelectModal(prefix) {
+    showItemSettingsModal(prefix) {
         const modal = document.getElementById('itemSelectModal');
-        const list = document.getElementById('itemSelectList');
-        if (!modal || !list) return;
+        if (!modal) return;
         this.itemSelectPrefix = prefix;
+        this.applyEnergyToSliders(this.getEnergyConfig(prefix));
         this.itemSelectDraft = new Set(this.getItemSelection(prefix));
         this.renderItemSelectRows();
         modal.style.display = 'flex';
     }
 
-    hideItemSelectModal() {
+    hideItemSettingsModal() {
         this.itemSelectPrefix = null;
         this.itemSelectDraft = null;
         const modal = document.getElementById('itemSelectModal');
         if (modal) modal.style.display = 'none';
     }
 
-    confirmItemSelect() {
+    confirmItemSettings() {
         const prefix = this.itemSelectPrefix;
         if (!prefix || !this.itemSelectDraft) return;
+        const energy = this.readEnergyFromSliders();
+        this.setEnergyConfig(prefix, energy);
         const checked = ITEMS_IN_ORDER.map((item) => item.id).filter((id) => this.itemSelectDraft.has(id));
-        const selected = this.setItemSelection(prefix, checked);
+        const enabledItems = this.setItemSelection(prefix, checked);
         if (prefix === 'online') {
-            window.multiplayerManager?.setEnabledItems(selected);
+            window.multiplayerManager?.applyItemSettings?.({ ...energy, enabledItems });
         }
-        this.hideItemSelectModal();
+        this.hideItemSettingsModal();
     }
 
     // 设置AI玩家配置
@@ -2023,8 +1986,8 @@ class PlayerSetup {
             botDifficulties: Object.fromEntries(this.botDifficulties),
             skillMode: skillMode,
             happyMode: happyMode,
-            initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox'),
-            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox'),
+            initialEnergy: skillMode ? this.getEnergyConfig('ai').initialEnergy : 0,
+            maxEnergy: skillMode ? this.getEnergyConfig('ai').maxEnergy : 100,
             enabledItems: this.getItemSelection('ai')
         };
 
@@ -2069,8 +2032,8 @@ class PlayerSetup {
             pieceCount: this.localMultiplayerConfig.pieceCount,
             skillMode: skillMode,
             happyMode: happyMode,
-            initialEnergy: this.readInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox'),
-            maxEnergy: this.readMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox'),
+            initialEnergy: skillMode ? this.getEnergyConfig('local').initialEnergy : 0,
+            maxEnergy: skillMode ? this.getEnergyConfig('local').maxEnergy : 100,
             enabledItems: this.getItemSelection('local'),
             players: this.localMultiplayerConfig.players.map(player => ({
                 id: player.id,
@@ -2128,8 +2091,8 @@ class PlayerSetup {
             username: (document.getElementById('playerUsername') || { value: '' }).value.trim() || '玩家',
             skillMode: checked('aiSkillModeCheckbox'),
             happyMode: checked('aiHappyModeCheckbox'),
-            initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox'),
-            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox'),
+            initialEnergy: this.getEnergyConfig('ai').initialEnergy,
+            maxEnergy: this.getEnergyConfig('ai').maxEnergy,
             enabledItems: this.getItemSelection('ai')
         };
     }
@@ -2153,8 +2116,8 @@ class PlayerSetup {
             botDifficulties: difficulties,
             skillMode: checked('localSkillModeCheckbox'),
             happyMode: checked('localHappyModeCheckbox'),
-            initialEnergy: this.readInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox'),
-            maxEnergy: this.readMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox'),
+            initialEnergy: this.getEnergyConfig('local').initialEnergy,
+            maxEnergy: this.getEnergyConfig('local').maxEnergy,
             enabledItems: this.getItemSelection('local')
         };
     }
@@ -2232,10 +2195,9 @@ class PlayerSetup {
                         skillModeCheckbox.checked = config.skillMode;
                         console.log('恢复道具模式状态:', config.skillMode);
                     }
-                    // 先恢复上限，起手积分的档位上限要跟着它走
-                    this.restoreMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox', config.maxEnergy);
-                    this.restoreInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox', config.initialEnergy);
                 }
+                this.setEnergyConfig('ai', { initialEnergy: config.initialEnergy, maxEnergy: config.maxEnergy });
+                document.getElementById('aiSkillModeCheckbox')?.dispatchEvent(new Event('change'));
                 // 恢复欢乐模式勾选状态
                 if (config.happyMode !== undefined) {
                     const happyModeCheckbox = document.getElementById('aiHappyModeCheckbox');
@@ -2316,9 +2278,8 @@ class PlayerSetup {
                         console.log('恢复本地多人道具模式状态:', config.skillMode);
                     }
                 }
-                // 先恢复上限，起手积分的档位上限要跟着它走
-                this.restoreMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox', config.maxEnergy);
-                this.restoreInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox', config.initialEnergy);
+                this.setEnergyConfig('local', { initialEnergy: config.initialEnergy, maxEnergy: config.maxEnergy });
+                document.getElementById('localSkillModeCheckbox')?.dispatchEvent(new Event('change'));
 
                 // 恢复欢乐模式勾选状态
                 if (config.happyMode !== undefined) {

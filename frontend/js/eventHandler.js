@@ -168,6 +168,49 @@ class EventHandler {
                 }
             }
         }
+
+        const droneElement = document.getElementById('dronePiece');
+        if (droneElement && droneElement.dataset.bound !== 'true') {
+            droneElement.dataset.bound = 'true';
+            droneElement.addEventListener('click', (e) => this.handleDroneClick(e));
+        }
+    }
+
+    // 点击无人机：和点自己的棋子一样，用本回合的点数带着它走
+    async handleDroneClick(event) {
+        try {
+            event?.stopPropagation();
+            if (gameState.getIsAITakeover() || gameState.getIsPaused()) return;
+            if (window.gameInstance?.isShieldMode) return;
+            if (!Number.isInteger(gameState.droneCell)) return;
+
+            const currentPlayer = gameState.getCurrentPlayer();
+            if (gameState.isBotPlayer(currentPlayer)) return;
+
+            if (gameState.getIsOnlineMultiplayer() && window.gameInstance && window.gameInstance.multiplayerGameManager) {
+                const manager = window.gameInstance.multiplayerGameManager;
+                const localPlayerNumber = manager.getPlayerNumberByPlayerId(manager.getCurrentPlayerId());
+                if (currentPlayer !== localPlayerNumber) return;
+            }
+
+            if (!gameState.getGameOfficiallyStarted()) {
+                gameState.setGameOfficiallyStarted(true);
+            }
+
+            // 传送门等着选目标时，点无人机就是把它传送走
+            if (window.gameInstance?.isTeleportMode) {
+                await window.gameInstance?.chessPiece?.handleDroneTeleport?.(currentPlayer);
+                window.gameInstance?.uiUpdater?.updateUI?.();
+                return;
+            }
+
+            if (gameState.getGamePhase() !== 'selecting') return;
+
+            await window.gameInstance?.chessPiece?.handleDroneMove?.(currentPlayer);
+            window.gameInstance?.uiUpdater?.updateUI?.();
+        } catch (error) {
+            console.error('处理无人机点击时出错:', error);
+        }
     }
 
     // 设置键盘事件

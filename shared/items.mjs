@@ -16,7 +16,7 @@ export const ITEMS = [
         name: '盲盒',
         cost: 15,
         usageKey: 'mysteryBox',
-        // 回放动作里的号位：1 remote-dice / 2 polyhedral-dice / 3 teleport / 4 mysteryBox / 5 shield
+        // 回放动作里的号位：1 remote-dice / 2 polyhedral-dice / 3 teleport / 4 mysteryBox / 5 shield / 6 drone
         code: 4,
         order: 0,
         desc: ['积分<40时可用', '获得最多40积分'],
@@ -58,6 +58,15 @@ export const ITEMS = [
         code: 5,
         order: 4,
         desc: ['指定棋子开启反弹护盾，移动后或被撞后失效'],
+    },
+    {
+        id: 'drone',
+        name: '无人机',
+        cost: 60,
+        usageKey: 'drone',
+        code: 6,
+        order: 5,
+        desc: ['投放一颗中立棋子','所有玩家可移动它','击落它可得60积分'],
     },
 ];
 

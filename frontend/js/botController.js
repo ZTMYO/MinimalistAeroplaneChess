@@ -92,6 +92,9 @@ class BotController {
             case 'shield':
                 await chessPiece?.handleEngineShield?.(player, action.chessIndex);
                 return;
+            case 'drone':
+                await chessPiece?.handleEngineDrone?.(player);
+                return;
             default:
                 return;
         }
