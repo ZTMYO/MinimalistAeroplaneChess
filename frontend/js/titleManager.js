@@ -110,6 +110,16 @@ const FAMILIES = [
         ]
     },
     {
+        key: 'shield_block',
+        value: (s, p) => s.shieldBlocks?.[p] || 0,
+        itemOnly: true,
+        levels: [
+            { id: 'golden_bell', name: '金钟罩', desc: '护盾挡下 2 次攻击', min: 2, tier: 'rare' },
+            { id: 'iron_wall', name: '铜墙铁壁', desc: '护盾挡下 4 次攻击', min: 4, tier: 'epic' },
+            { id: 'fortified_gold', name: '固若金汤', desc: '护盾挡下 7 次攻击', min: 7, tier: 'legendary' }
+        ]
+    },
+    {
         key: 'poly_high',
         value: (s, p) => (s.polyhedralMax?.[p] >= 12 ? 1 : 0),
         itemOnly: true,

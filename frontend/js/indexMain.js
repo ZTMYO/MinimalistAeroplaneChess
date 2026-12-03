@@ -5,7 +5,7 @@ import { nicknameGenerator } from './nicknameGenerator.js';
 import { audioManager } from './audioManager.js';
 import { resetTitlesViews } from './titlesGallery.js';
 import { DEFAULT_ENABLED_ITEMS, ITEM_BY_ID, ITEMS_IN_ORDER, MAX_ENABLED_ITEMS, normalizeEnabledItems } from '../../shared/items.mjs';
-import { itemIconSvg } from './itemCatalog.js';
+import { energyIconSvg, itemIconSvg } from './itemCatalog.js';
 import './theme.js';
 window.audioManager = audioManager;
 
@@ -322,7 +322,7 @@ class PlayerSetup {
             <div class="item-select-row" data-item="${item.id}">
                 <span class="item-select-icon">${itemIconSvg(item.id)}</span>
                 <span class="item-select-name">${item.name}</span>
-                <span class="item-select-cost">${item.cost} 积分</span>
+                <span class="item-select-cost">${item.cost} ${energyIconSvg()}</span>
             </div>`).join('');
 
         list.addEventListener('click', (event) => {
@@ -1275,6 +1275,10 @@ class PlayerSetup {
         const mainMenuContainer = document.getElementById('mainMenuContainer');
         const playerConfigWrapper = document.getElementById('playerConfigWrapper');
         const rulesPanelWrapper = document.getElementById('rulesPanelWrapper');
+
+        this.hideItemSettingsModal();
+        const modeRulesModal = document.getElementById('modeRulesModal');
+        if (modeRulesModal) modeRulesModal.style.display = 'none';
 
         if (mainMenuContainer) mainMenuContainer.style.display = 'flex';
         if (playerConfigWrapper) playerConfigWrapper.style.display = 'none';

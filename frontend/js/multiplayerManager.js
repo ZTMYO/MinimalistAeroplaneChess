@@ -4375,6 +4375,10 @@ class MultiplayerManager {
         // 标记正在离开房间，避免触发重连和显示状态
         this.isLeavingRoom = true;
 
+        window.playerSetup?.hideItemSettingsModal?.();
+        const modeRulesModal = document.getElementById('modeRulesModal');
+        if (modeRulesModal) modeRulesModal.style.display = 'none';
+
         this.disableRoomBackGuard();
 
         // 显式清理重连管理器的信息，确保重连按钮立即消失

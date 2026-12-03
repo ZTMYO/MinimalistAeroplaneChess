@@ -125,6 +125,7 @@ class GameState {
             sixStreak: { 1: 0, 2: 0, 3: 0, 4: 0 },           // 玩家自己连投 6 的次数（跨回合累计，不随三次 6 惩罚清零）
             runwayKills: { 1: 0, 2: 0, 3: 0, 4: 0 },          // 击败终点通道上的对手的次数
             blockCount: { 1: 0, 2: 0, 3: 0, 4: 0 },           // 用叠子阻挡对手的次数
+            shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },         // 护盾挡下攻击的次数（金钟罩）
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 连续无法起飞的次数
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },   // 历史最长连续1点（连击断了也留着）
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 历史最长连续无法起飞
@@ -367,6 +368,7 @@ class GameState {
             sixStreak: { 1: 0, 2: 0, 3: 0, 4: 0 },      // 玩家自己连投 6 的次数（跨回合累计，不随三次 6 惩罚清零）
             runwayKills: { 1: 0, 2: 0, 3: 0, 4: 0 },
             blockCount: { 1: 0, 2: 0, 3: 0, 4: 0 },
+            shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
@@ -543,6 +545,12 @@ class GameState {
     // 记录用叠子阻挡对手（用于称号统计）
     recordBlock(player) {
         this.titleStats.blockCount[player] += 1;
+    }
+
+    // 护盾挡下攻击（弹回或同归于尽都算一次；用于「金钟罩」那一族）
+    recordShieldBlock(player) {
+        if (!this.titleStats.shieldBlocks || this.titleStats.shieldBlocks[player] === undefined) return;
+        this.titleStats.shieldBlocks[player] += 1;
     }
 
     // 记录起飞尝试结果（用于称号统计）

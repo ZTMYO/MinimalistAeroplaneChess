@@ -152,6 +152,7 @@ async function playWalk(event) {
     if (bounced) {
         if (bounceSteps) gameState.recordBounceSteps(player, bounceSteps);
         if (bouncedByBlocker) gameState.recordBlock(blocker);
+        if (bounceReason === 'shield' && Number.isInteger(blocker)) gameState.recordShieldBlock(blocker);
     }
     if (silentReplay) {
         if (blockerShieldIndex >= 0) dropShieldVisual(blocker, blockerShieldIndex);
@@ -298,6 +299,7 @@ async function playCollide(event) {
     const energy = beatDisplayEnergy(event);
     const victims = chesses;
     const kind = event.shield ? 'shield' : 'stack';
+    if (kind === 'shield') gameState.recordShieldBlock(targetPlayer);
     // 同归于尽：被撞的护盾棋子随快照回基地，外观先撤
     victims.forEach((victim) => dropShieldVisual(victim.player, victim.index));
     gameInfo.addStackCollision(player, targetPlayer, true, kind);
@@ -684,8 +686,11 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             await playCollide(event);
             break;
         case 'blocked': {
-            if (Number.isInteger(event.targetPlayer)) gameState.recordBlock(event.targetPlayer);
             const shieldBlock = typeof event.reason === 'string' && event.reason.includes('shield');
+            if (Number.isInteger(event.targetPlayer)) {
+                gameState.recordBlock(event.targetPlayer);
+                if (shieldBlock) gameState.recordShieldBlock(event.targetPlayer);
+            }
             gameInfo.addStackBlock(event.player, event.targetPlayer, true, shieldBlock ? 'shield' : 'stack');
             break;
         }
@@ -767,6 +772,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             break;
         case 'drone_collide': {
             gameState.droneCell = null;
+            if (event.kind === 'shield' && Number.isInteger(event.targetPlayer)) gameState.recordShieldBlock(event.targetPlayer);
             window.gameInstance?.skillManager?.updateSkillAvailability?.();
             const energy = beatDisplayEnergy(event);
             gameInfo.addDroneCollide(event.player, event.targetPlayer, energy, Boolean(event.own), event.kind || 'stack', true, silentReplay);

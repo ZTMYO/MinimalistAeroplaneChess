@@ -943,6 +943,26 @@ body {
     text-shadow: none;
 }
 
+#skillEnergyText {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+#skillEnergyText .energy-icon {
+    width: 1.3em;
+    height: 1.3em;
+}
+
+/* 积分图标：行内使用，尺寸跟随字号 */
+.energy-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    flex: none;
+    vertical-align: -0.12em;
+}
+
 /* 道具面板内容 */
 .skill-panel-content {
     padding: 12px;
@@ -1043,6 +1063,9 @@ body {
     position: absolute;
     top: 8px;
     right: 10px;
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
     font-size: 11px;
     color: var(--text-primary-soft);
     font-weight: bold;
@@ -3736,7 +3759,7 @@ use[href="#checkmark"] {
     display: none;
     justify-content: center;
     align-items: flex-start;
-    padding: 16px 0;
+    padding: 16px;
     overflow-y: auto;
     z-index: 1000;
 }
@@ -3787,6 +3810,8 @@ use[href="#checkmark"] {
     padding: 18px 20px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    overscroll-behavior-x: none;
+    touch-action: pan-y;
     min-height: 0;
     flex: 1 1 auto;
 }
@@ -3802,6 +3827,17 @@ use[href="#checkmark"] {
 .mode-rules-popup-body::-webkit-scrollbar-thumb {
     background: var(--border-soft);
     border-radius: 3px;
+}
+
+/* 移动端把滚动区域往中间收，避免拖滚动条时触发系统返回手势 */
+@media (max-width: 768px) {
+    .mode-rules-overlay {
+        padding: 12px 20px;
+    }
+
+    .item-select-row .item-select-icon {
+        display: none;
+    }
 }
 
 .mode-item-icon {
@@ -6372,6 +6408,9 @@ use[href="#checkmark"] {
 }
 
 .item-select-cost {
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
     margin-left: auto;
     color: var(--font-faint);
     font-size: 13px;

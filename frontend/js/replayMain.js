@@ -466,8 +466,11 @@ class ReplayGame extends FlyingChessGameBase {
             eventHandler.setGameInstance(this);
             uiUpdater.updateUI();
             uiUpdater.rotateBoard?.(0);
-            // 回放页不会走 skillManager.init，道具面板卡片在这里按档案的启用集合渲染
+            // 回放页不会走 skillManager.init，道具面板卡片与积分显示在这里按档案渲染
             this.skillManager?.renderPanel?.();
+            if (window.gameInstance?.energyManager?.isSkillModeEnabled?.()) {
+                this.skillManager?.updateEnergyDisplay?.();
+            }
             // 已经躺在本地（导入的 / 最近对局）就没什么可下载的，这个按钮不摆出来
             if (dom.download) {
                 const stored = view.source && (view.source.type === 'imported' || view.source.type === 'recent');

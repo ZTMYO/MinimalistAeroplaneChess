@@ -3,7 +3,7 @@ import { showMessage, dismissMessage } from './messageStack.js';
 import { gameState } from './gameState.js';
 import { ITEM_COSTS } from '../../shared/engine.mjs';
 import { ITEM_BY_ID } from '../../shared/items.mjs';
-import { renderItemPanel } from './itemCatalog.js';
+import { energyIconSvg, renderItemPanel } from './itemCatalog.js';
 import { DICE_SYMBOLS } from './utils.js';
 import { engineAdapter } from './engineAdapter.js';
 
@@ -1369,7 +1369,7 @@ class SkillManager {
         const currentEnergy = energyManager.getEnergy(this._panelPlayer());
         const maxEnergy = energyManager.maxEnergy;
 
-        this.skillEnergyText.textContent = `积分: ${Math.floor(currentEnergy)}/${maxEnergy}`;
+        this.skillEnergyText.innerHTML = `${energyIconSvg()}<span>${Math.floor(currentEnergy)}/${maxEnergy}</span>`;
     }
 
     /**
