@@ -1,5 +1,5 @@
 import { gameState } from './gameState.js';
-import { ENERGY_MAX } from '../../shared/engine.mjs';
+import { ENERGY_MAX, ENERGY_CAP_MIN, ENERGY_CAP_MAX } from '../../shared/engine.mjs';
 
 class EnergyManager {
     constructor() {
@@ -29,6 +29,8 @@ class EnergyManager {
 
         // 重置所有玩家积分
         if (this.skillModeEnabled) {
+            // 本地/人机本局的积分上限由开局配置决定，联机稍后以快照里的权威值覆盖
+            this.maxEnergy = gameState.getMaxEnergy ? gameState.getMaxEnergy() : ENERGY_MAX;
             this.resetAllEnergy();
         }
 
@@ -169,14 +171,26 @@ class EnergyManager {
     }
 
     /** 按权威快照对齐积分：联机下这是唯一入口，本地不再自己记账也不再上报 */
-    applySnapshot(energy) {
-        if (!this.skillModeEnabled || !energy) return;
+    applySnapshot(energy, maxEnergy) {
+        if (!this.skillModeEnabled) return;
+        if (maxEnergy !== undefined && maxEnergy !== null) this.setMaxEnergy(maxEnergy);
+        if (!energy) return;
         for (const [player, value] of Object.entries(energy)) {
             const num = Number(player);
             if (num >= 1 && num <= 4 && Number.isFinite(value)) {
                 this.setEnergy(num, value);
             }
         }
+    }
+
+    /** 设置本局积分上限（100~500），已有积分条按新上限重绘 */
+    setMaxEnergy(value) {
+        const cap = Number(value);
+        if (!Number.isFinite(cap)) return;
+        const next = Math.max(ENERGY_CAP_MIN, Math.min(ENERGY_CAP_MAX, Math.round(cap)));
+        if (next === this.maxEnergy) return;
+        this.maxEnergy = next;
+        this.energyDisplay?.setMaxEnergy?.(this.maxEnergy);
     }
 
     /**
@@ -231,7 +245,8 @@ class EnergyManager {
     }
 
     /** 按引擎当前积分重设积分条：起手初始积分、回放跳转都靠它对齐 */
-    syncFromState(energy = {}) {
+    syncFromState(energy = {}, maxEnergy) {
+        if (maxEnergy !== undefined && maxEnergy !== null) this.setMaxEnergy(maxEnergy);
         for (let player = 1; player <= 4; player += 1) {
             if (energy[player] === undefined) continue;
             this.setEnergy(player, energy[player], true);

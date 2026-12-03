@@ -118,17 +118,6 @@ class FlyingChessGame extends FlyingChessGameBase {
         aiTakeoverManager.updateToggleButton();
     }
 
-    startElapsedTicker() {
-        const render = () => {
-            const element = document.getElementById('progressElapsed');
-            if (!element) return;
-            element.textContent = gameState.gameStartTime ? gameState.getFormattedGameDuration() : '';
-        };
-        render();
-        if (this.elapsedInterval) clearInterval(this.elapsedInterval);
-        this.elapsedInterval = setInterval(render, 1000);
-    }
-
     // 初始化游戏
     initializeGame() {
         try {
@@ -157,6 +146,7 @@ class FlyingChessGame extends FlyingChessGameBase {
                         happy: gameState.isHappyMode(),
                         skillMode: gameState.isSkillModeEnabled(),
                         startEnergy: gameState.getInitialEnergy(),
+                        maxEnergy: gameState.getMaxEnergy(),
                         currentPlayer: gameState.currentPlayer
                     });
                 }
@@ -229,7 +219,10 @@ class FlyingChessGame extends FlyingChessGameBase {
             if (this.energyManager.isSkillModeEnabled()) {
                 this.energyDisplay.init();
                 // 引擎里的积分才是准的：起手初始积分、续局恢复都从它对齐
-                this.energyManager.syncFromState(engineAdapter.state ? engineAdapter.state.energy : {});
+                this.energyManager.syncFromState(
+                    engineAdapter.state ? engineAdapter.state.energy : {},
+                    engineAdapter.state ? engineAdapter.state.maxEnergy : undefined
+                );
             }
 
             // 14. 初始化最后应用视角旋转（在UI全部创建完成后）
@@ -271,7 +264,8 @@ class FlyingChessGame extends FlyingChessGameBase {
             players: colors,
             piecesPerPlayer: state.players[colors[0]].chesses.length,
             happy: state.happy,
-            skillMode: state.skillMode
+            skillMode: state.skillMode,
+            maxEnergy: state.maxEnergy
         });
 
         enginePlayback.setAnnounceSilent?.(true);

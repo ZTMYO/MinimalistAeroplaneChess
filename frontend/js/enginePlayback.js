@@ -611,12 +611,10 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             await playTeleport(event);
             break;
         case 'skip':
-            if (silentReplay) {
-                gameInfo.addNoMovableChess(event.player, event.value || lastDiceValue, true);
-                break;
-            }
+            // 统计先记：静默重建也要有，否则观战/刷新时这些称号会缺
             gameState.recordTakeoffAttempt(event.player, false);
             gameInfo.addNoMovableChess(event.player, event.value || lastDiceValue, true);
+            if (silentReplay) break;
             // 抖动必须发生在骰子定格之后，这里只登记，由快照落地后统一触发
             pendingShake = { player: event.player, value: event.value || lastDiceValue, item: lastDiceItem };
             break;

@@ -59,7 +59,7 @@ class Player {
 }
 
 class GameSession {
-  constructor(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0) {
+  constructor(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0, maxEnergy = 0) {
     this.gameSessionId = gameSessionId;
     // AI玩家不需要连接状态，只有真实玩家才设置为isConnected: true
     this.players = new Map(players.map(p => [p.id, { ...p, isConnected: p.isAI ? false : true, ws: null }]));
@@ -72,6 +72,8 @@ class GameSession {
     this.happyMode = happyMode;
     // 道具模式的开局积分（房主在房间里选的 0/15/30/50/70/100）
     this.initialEnergy = initialEnergy;
+    // 道具模式的积分上限（房主在房间里选的 100~500），0 表示用引擎默认值
+    this.maxEnergy = maxEnergy;
     this.audioLoadedPlayers = new Set();
     this.aiTakeoverPlayers = new Set();
     this.spectators = new Set();
@@ -133,6 +135,13 @@ class GameSession {
 
     if (this.spectators) {
       this.spectators.forEach(spectatorId => {
+        // 既是玩家又被误登记成观战者时，只走玩家通道，避免同一条消息发两遍
+        if (this.players.has(spectatorId)) return;
+        // 观战席位可能因为切换房间残留在旧会话里：只有映射仍指向本会话时才投递，
+        // 否则旧房间的系统消息会串到新房间的观战面板上
+        const spectatingRoomCode = manager.playerSpectatingRooms.get(spectatorId);
+        const spectatingRoom = spectatingRoomCode ? manager.getRoom(spectatingRoomCode) : null;
+        if (!spectatingRoom || spectatingRoom.gameSessionId !== this.gameSessionId) return;
         const ws = manager.getPlayerConnection(spectatorId);
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify(message));
@@ -183,7 +192,7 @@ class Room {
     this.gameState = 'waiting';
     this.gameSessionId = null;
     this.postGameHostId = null;
-    this.settings = { pieceCount: 4, aiPlayers: [], skillMode: false, happyMode: false, initialEnergy: 0 };
+    this.settings = { pieceCount: 4, aiPlayers: [], skillMode: false, happyMode: false, initialEnergy: 0, maxEnergy: 100 };
     this.spectators = new Set();
     // 观战者没有 Player 对象，聊天需要显示昵称，进房时单独留档
     this.spectatorNames = new Map();
@@ -331,6 +340,10 @@ class Room {
     });
     if (this.spectators) {
       this.spectators.forEach(spectatorId => {
+        // 同上：玩家被误登记成观战者时只走玩家通道，避免重复投递
+        if (this.players.has(spectatorId)) return;
+        // 换房间观战后旧房间的席位可能是脏的，映射对不上就别投递
+        if (manager.playerSpectatingRooms.get(spectatorId) !== this.code) return;
         const ws = manager.getPlayerConnection(spectatorId);
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify(message));
@@ -576,9 +589,9 @@ class RoomManager {
     return roomCode ? this.rooms.get(roomCode) : null;
   }
 
-  createGameSession(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0) {
+  createGameSession(gameSessionId, players, pieceCount = 4, roomCode = null, hostId = null, skillMode = false, happyMode = false, initialEnergy = 0, maxEnergy = 0) {
     console.log(`创建游戏会话: ${gameSessionId}, 玩家数: ${players.length}, 棋子数: ${pieceCount}, 欢乐模式: ${happyMode}`);
-    const gameSession = new GameSession(gameSessionId, players, pieceCount, roomCode, hostId, skillMode, happyMode, initialEnergy);
+    const gameSession = new GameSession(gameSessionId, players, pieceCount, roomCode, hostId, skillMode, happyMode, initialEnergy, maxEnergy);
     this.gameSessions.set(gameSessionId, gameSession);
     players.forEach(player => {
       if (!player.isAI) {

@@ -39,6 +39,9 @@ class FlyingChessGame extends FlyingChessGameBase {
             // 4. 处理URL参数，建立连接
             this.handleUrlParameters();
 
+            // 4.5 启动已用时计时器；开始时间稍后由服务端 gameData 同步过来
+            this.startElapsedTicker();
+
             // 5. 解决浏览器自动播放限制
             this.setupAudioAutoPlayFix();
 
@@ -78,6 +81,8 @@ class FlyingChessGame extends FlyingChessGameBase {
         if (skillBtn) skillBtn.style.display = 'none';
         // 设置所有按钮的disabled状态（保留游戏规则、音效开关、结算弹框按钮可点击）
         document.querySelectorAll('button').forEach(btn => {
+            // 主题切换按钮无 id，且在 info-header / 页脚动态挂载，观战者本地偏好照旧可用
+            if (btn.classList.contains('theme-toggle')) return;
             if (btn.id !== 'returnHome' && btn.id !== 'panelSwitchBtn' && btn.id !== 'showRules' && btn.id !== 'toggleAudio' && btn.id !== 'rules-close' && btn.id !== 'settlement-close' && btn.id !== 'new-game-btn' && btn.id !== 'data-analysis-btn') {
                 btn.disabled = true;
             }

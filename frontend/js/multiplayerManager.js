@@ -5,6 +5,9 @@ import { modeStats } from './statsStore.js';
 // 本地乐观改动（AI 名单）最多压这么久：服务端一直没回声就别再挡着权威名单
 const AI_OP_TTL_MS = 4000;
 
+// 积分上限为默认 100 时，初始积分沿用原来的六档
+const ENERGY_PRESET_STEPS = [0, 15, 30, 50, 70, 100];
+
 class MultiplayerManager {
     constructor() {
         this.wsClient = null;
@@ -436,11 +439,16 @@ class MultiplayerManager {
             });
         }
 
-        // 起手积分滑块事件（道具模式下的可选开局积分）
+        // 起手积分滑块事件（道具模式下的可选开局积分，0 到上限每 50 一档）
         const initialEnergySlider = document.getElementById('onlineInitialEnergySlider');
         if (initialEnergySlider) {
             initialEnergySlider.addEventListener('input', (e) => {
-                const energy = [0, 15, 30, 50, 70, 100][Number(e.target.value)] || 0;
+                const capSlider = document.getElementById('onlineMaxEnergySlider');
+                const cap = Number(capSlider?.value) || 100;
+                const raw = Number(e.target.value) || 0;
+                // 上限 100 时滑块是六档索引，调高后才是积分值
+                const picked = e.target.step === '1' ? (ENERGY_PRESET_STEPS[raw] || 0) : raw;
+                const energy = Math.max(0, Math.min(cap, picked));
                 if (!this.isHost || !this.wsClient) return;
 
                 if (!this.currentRoom) this.currentRoom = { settings: {} };
@@ -450,6 +458,25 @@ class MultiplayerManager {
                 this.wsClient.sendMessage('updateSettings', {
                     settings: {
                         initialEnergy: energy
+                    }
+                });
+            });
+        }
+
+        // 积分上限滑块事件（道具模式下的可选积分上限，100~500）
+        const maxEnergySlider = document.getElementById('onlineMaxEnergySlider');
+        if (maxEnergySlider) {
+            maxEnergySlider.addEventListener('input', (e) => {
+                const cap = Number(e.target.value) || 100;
+                if (!this.isHost || !this.wsClient) return;
+
+                if (!this.currentRoom) this.currentRoom = { settings: {} };
+                if (!this.currentRoom.settings) this.currentRoom.settings = {};
+                this.currentRoom.settings.maxEnergy = cap;
+
+                this.wsClient.sendMessage('updateSettings', {
+                    settings: {
+                        maxEnergy: cap
                     }
                 });
             });
@@ -873,6 +900,30 @@ class MultiplayerManager {
         if (this.wsClient && this.wsClient.isConnected) {
             return true;
         }
+        // 并发调用时复用同一次连接流程：否则会同时建出两条 socket，同一条消息被处理两遍
+        if (this.connectInFlight) {
+            return this.connectInFlight;
+        }
+        this.connectInFlight = this.doConnectToServer();
+        try {
+            return await this.connectInFlight;
+        } finally {
+            this.connectInFlight = null;
+        }
+    }
+
+    async doConnectToServer() {
+        // 替换旧连接前先摘掉回调并断开，防止旧 socket 自己重连后继续派发消息
+        if (this.wsClient) {
+            try {
+                this.wsClient.messageHandlers.clear();
+                this.wsClient.attemptReconnect = () => {};
+                this.wsClient.disconnect(1000, 'Replaced by new connection');
+            } catch (e) {
+                // ignore
+            }
+            this.wsClient = null;
+        }
 
         try {
             // 动态导入WebSocketClient
@@ -1212,14 +1263,34 @@ class MultiplayerManager {
             this.updatePieceCountDisplay(pieceCount);
         }
 
-        // 起手积分滑块：按房间设置回到对应档位；没勾道具模式时同步会把它收起来
+        // 积分上限滑块：按房间设置回到对应值（100~500）
+        const maxEnergySlider = document.getElementById('onlineMaxEnergySlider');
+        const cap = Math.max(100, Math.min(500, Number(settings.maxEnergy) || Number(maxEnergySlider?.value) || 100));
+        if (maxEnergySlider) maxEnergySlider.value = String(cap);
+        // 起手积分滑块：档位跟随上限（0 到上限每 50 一档）
         const energySlider = document.getElementById('onlineInitialEnergySlider');
         if (energySlider) {
-            const steps = [0, 15, 30, 50, 70, 100];
-            const index = steps.indexOf(Number(settings.initialEnergy) || 0);
-            energySlider.value = String(index >= 0 ? index : 0);
-            window.syncInitialEnergySliders?.();
+            const energy = Number(settings.initialEnergy) || 0;
+            if (cap <= ENERGY_PRESET_STEPS[ENERGY_PRESET_STEPS.length - 1]) {
+                // 上限还是 100：沿用原来的六档索引
+                energySlider.step = '1';
+                energySlider.min = '0';
+                energySlider.max = String(ENERGY_PRESET_STEPS.length - 1);
+                let best = 0;
+                ENERGY_PRESET_STEPS.forEach((step, index) => {
+                    if (Math.abs(step - energy) < Math.abs(ENERGY_PRESET_STEPS[best] - energy)) best = index;
+                });
+                energySlider.value = String(best);
+            } else {
+                // 上限被调高：0 到上限每 50 一档
+                energySlider.step = '50';
+                energySlider.min = '0';
+                energySlider.max = String(cap);
+                const snapped = Math.round(energy / 50) * 50;
+                energySlider.value = String(Math.max(0, Math.min(cap, snapped)));
+            }
         }
+        window.syncInitialEnergySliders?.();
     }
 
     handleWebSocketMessage(data) {
@@ -4056,8 +4127,15 @@ class MultiplayerManager {
         if (skillBox) settings.skillMode = skillBox.checked;
         const happyBox = document.getElementById('happyModeCheckbox');
         if (happyBox) settings.happyMode = happyBox.checked;
+        const maxEnergySlider = document.getElementById('onlineMaxEnergySlider');
+        const cap = Number(maxEnergySlider?.value) || 100;
+        if (maxEnergySlider) settings.maxEnergy = cap;
         const energySlider = document.getElementById('onlineInitialEnergySlider');
-        if (energySlider) settings.initialEnergy = [0, 15, 30, 50, 70, 100][Number(energySlider.value) || 0] || 0;
+        if (energySlider) {
+            const raw = Number(energySlider.value) || 0;
+            const picked = energySlider.step === '1' ? (ENERGY_PRESET_STEPS[raw] || 0) : raw;
+            settings.initialEnergy = Math.max(0, Math.min(cap, picked));
+        }
 
         // 使用sendMessage方法而不是直接调用send
         this.wsClient.sendMessage('startGame', { settings });

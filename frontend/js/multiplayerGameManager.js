@@ -833,7 +833,8 @@ class MultiplayerGameManager {
                 piecesPerPlayer: archive.pieceCount || 4,
                 happy: Boolean(archive.happy),
                 skillMode: Boolean(archive.skillMode),
-                startEnergy: Number(archive.startEnergy) || 0
+                startEnergy: Number(archive.startEnergy) || 0,
+                maxEnergy: Number(archive.maxEnergy) || 0
             });
             // 补跑的是历史：称号只补进战报，别当成刚拿到的弹一遍（静默窗口里结算）
             for (let index = 0; index < archive.actions.length; index += 1) {
@@ -909,16 +910,27 @@ class MultiplayerGameManager {
             this.totalPlayers = activePlayers.length;
             this.gameInitialized = true;
             
-            // 检查是否是道具模式，如果是则初始化积分管理器
-            const isSkillMode = data.room && data.room.settings && data.room.settings.skillMode === true;
+            // 标题要跟实际对局一致：房间设置里带了道具/欢乐模式与棋子数
+            const roomSettings = (data.room && data.room.settings) || {};
+            const isSkillMode = roomSettings.skillMode === true;
+            const titleConfig = {
+                mode: 'online_multiplayer',
+                playerCount: playersList.length || this.players.size || 4,
+                pieceCount: roomSettings.pieceCount || 4,
+                skillMode: isSkillMode,
+                happyMode: roomSettings.happyMode === true
+            };
+
+            // 道具模式：同步 sessionStorage 并重新初始化积分/道具管理器
             if (isSkillMode) {
                 // 更新sessionStorage，让积分管理器能读取到正确的配置
                 const configStr = sessionStorage.getItem('gameConfig');
                 let config = configStr ? JSON.parse(configStr) : { mode: 'online_multiplayer' };
                 config.skillMode = true;
-                config.pieceCount = data.room.settings.pieceCount || 4;
+                config.pieceCount = titleConfig.pieceCount;
+                config.happyMode = titleConfig.happyMode;
                 sessionStorage.setItem('gameConfig', JSON.stringify(config));
-                
+
                 // 重新初始化积分系统和道具管理器
                 if (window.energyManager) {
                     window.energyManager.init();
@@ -929,11 +941,11 @@ class MultiplayerGameManager {
                 if (this.gameInstance && this.gameInstance.energyDisplay) {
                     this.gameInstance.energyDisplay.init();
                 }
-                
-                // 更新页面标题
-                if (this.gameInstance && typeof this.gameInstance.updatePageTitle === 'function') {
-                    this.gameInstance.updatePageTitle(config);
-                }
+            }
+
+            // 无论什么模式都按房间设置刷新页面标题（含道具/欢乐后缀）
+            if (this.gameInstance && typeof this.gameInstance.updatePageTitle === 'function') {
+                this.gameInstance.updatePageTitle(titleConfig);
             }
 
             if (activePlayers.length > 0) {
@@ -941,8 +953,11 @@ class MultiplayerGameManager {
                 activePlayerManager.setActivePlayers(activePlayers);
             }
             
+            // 本局的会话号先认下来（即便还没开局）：下面的跨会话消息过滤依赖它，
+            // 否则同浏览器多标签共用 playerId 时会把别局的快照也吃进来
+            this.gameSessionId = data.gameSessionId || (data.room && data.room.gameSessionId) || this.gameSessionId;
+
             if (data.gameData) {
-                this.gameSessionId = data.gameSessionId || (data.room && data.room.gameSessionId);
                 this.restoreAuxState(data.gameData);
                 // 中途进来观战：称号统计只在本地按事件累加，得把这一局补跑一遍才有
                 this.rebuildSpectateTitles(this.gameSessionId);
@@ -959,6 +974,13 @@ class MultiplayerGameManager {
         if (this.isReconnecting && data.type === 'roomJoined') {
             console.log('重连成功，收到房间信息:', data.room);
             this.handleReconnectRoomJoined(data);
+            return;
+        }
+
+        // 同浏览器多标签共用 playerId，服务端每条 playerId 只保留一个连接映射，
+        // 可能把别的房间/会话的广播投递到这条连接上（观战标准局却跳出别局积分槽就是这么来的）。
+        // 本机会话一旦确定，带别的会话号的消息一律丢弃，避免别局棋面/积分串进来。
+        if (this.gameSessionId && data.gameSessionId && data.gameSessionId !== this.gameSessionId) {
             return;
         }
 
@@ -1359,7 +1381,7 @@ class MultiplayerGameManager {
             this.gameInstance?.energyDisplay?.init?.();
             this.gameInstance?.skillManager?.init?.();
         }
-        energyManager.applySnapshot(data.energy);
+        energyManager.applySnapshot(data.energy, data.maxEnergy);
 
         // 完成度历史由服务端权威记录，客户端直接采用，避免各端各算一遍再互相同步
         if (Array.isArray(data.progressHistory)) {
@@ -1759,6 +1781,12 @@ class MultiplayerGameManager {
         if (!gameData) return;
 
         gameState.setIsOnlineMultiplayer(true);
+
+        // 观战方本地没有开始时刻，用服务端权威的开始时间对齐「已用时」，
+        // 否则完成进度面板上的游玩时长始终空白
+        if (gameData.gameStartTime) {
+            gameState.gameStartTime = gameData.gameStartTime;
+        }
 
         if (gameData.thinkingStartTime) {
             gameState.thinkingStartTime = gameData.thinkingStartTime;

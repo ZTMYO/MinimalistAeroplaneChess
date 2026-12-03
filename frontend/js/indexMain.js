@@ -136,8 +136,8 @@ class GameTipsCarousel {
 }
 
 // 玩家设置管理
-// 道具模式的起手积分档位（滑块是 0..5 六档，落到这几个值上）
-const INITIAL_ENERGY_STEPS = [0, 15, 30, 50, 70, 100];
+// 积分上限为默认 100 时，初始积分沿用原来的六档
+const ENERGY_PRESET_STEPS = [0, 15, 30, 50, 70, 100];
 
 class PlayerSetup {
     enterAIConfig() {
@@ -288,33 +288,92 @@ class PlayerSetup {
         this.setupInitialEnergySliders();
     }
 
-    /* 起手积分滑块：勾了道具模式才露出来，档位是 0/15/30/50/70/100 */
+    /* 起手积分与积分上限滑块：勾了道具模式才露出来。
+     * 上限为 100 时起手积分沿用原来的 0/15/30/50/70/100 六档；
+     * 上限调高后改为 0 到上限每 50 一档，始终不超过上限。 */
     setupInitialEnergySliders() {
-        const pairs = [
-            ['aiInitialEnergy', 'aiInitialEnergySlider', 'aiInitialEnergyValue', 'aiSkillModeCheckbox'],
-            ['localInitialEnergy', 'localInitialEnergySlider', 'localInitialEnergyValue', 'localSkillModeCheckbox'],
-            ['onlineInitialEnergy', 'onlineInitialEnergySlider', 'onlineInitialEnergyValue', 'skillModeCheckbox']
+        const groups = [
+            { prefix: 'ai', checkboxId: 'aiSkillModeCheckbox' },
+            { prefix: 'local', checkboxId: 'localSkillModeCheckbox' },
+            { prefix: 'online', checkboxId: 'skillModeCheckbox' }
         ];
 
         const syncers = [];
-        pairs.forEach(([boxId, sliderId, valueId, checkboxId]) => {
-            const box = document.getElementById(boxId);
-            const slider = document.getElementById(sliderId);
-            const valueEl = document.getElementById(valueId);
+        groups.forEach(({ prefix, checkboxId }) => {
+            const initialBox = document.getElementById(`${prefix}InitialEnergy`);
+            const initialSlider = document.getElementById(`${prefix}InitialEnergySlider`);
+            const initialValueEl = document.getElementById(`${prefix}InitialEnergyValue`);
+            const capBox = document.getElementById(`${prefix}MaxEnergy`);
+            const capSlider = document.getElementById(`${prefix}MaxEnergySlider`);
+            const capValueEl = document.getElementById(`${prefix}MaxEnergyValue`);
             const checkbox = document.getElementById(checkboxId);
-            if (!box || !slider) return;
+            if (!initialBox || !initialSlider || !capBox || !capSlider) return;
 
-            const sync = () => {
-                box.style.display = checkbox && checkbox.checked ? 'block' : 'none';
-                const index = Number(slider.value);
-                if (valueEl) valueEl.textContent = String(INITIAL_ENERGY_STEPS[index] || 0);
-                // 圆点左侧那段的填充位置
-                slider.style.setProperty('--fill', `${(index / (INITIAL_ENERGY_STEPS.length - 1)) * 100}%`);
+            // 滑块当前模式：step=1 表示按六档索引，step=50 表示直接存积分值
+            const isTierMode = () => initialSlider.step === '1';
+            const currentInitialEnergy = () => {
+                const value = Number(initialSlider.value) || 0;
+                return isTierMode() ? (ENERGY_PRESET_STEPS[value] || 0) : value;
             };
-            slider.addEventListener('input', sync);
-            checkbox?.addEventListener('change', sync);
-            sync();
-            syncers.push(sync);
+
+            const syncInitial = () => {
+                if (isTierMode()) {
+                    const index = Number(initialSlider.value) || 0;
+                    if (initialValueEl) initialValueEl.textContent = String(ENERGY_PRESET_STEPS[index] || 0);
+                    initialSlider.style.setProperty('--fill', `${(index / (ENERGY_PRESET_STEPS.length - 1)) * 100}%`);
+                    return;
+                }
+                const max = Number(initialSlider.max) || 100;
+                const value = Number(initialSlider.value) || 0;
+                if (initialValueEl) initialValueEl.textContent = String(value);
+                initialSlider.style.setProperty('--fill', `${max > 0 ? (value / max) * 100 : 0}%`);
+            };
+
+            // 按上限决定起手积分的档位方案，并保留当前选中的积分尽量不变
+            const applyInitialMode = (cap) => {
+                const energy = currentInitialEnergy();
+                if (cap <= ENERGY_PRESET_STEPS[ENERGY_PRESET_STEPS.length - 1]) {
+                    // 上限还是 100：沿用原来的六档
+                    initialSlider.min = '0';
+                    initialSlider.max = String(ENERGY_PRESET_STEPS.length - 1);
+                    initialSlider.step = '1';
+                    let best = 0;
+                    ENERGY_PRESET_STEPS.forEach((step, index) => {
+                        if (Math.abs(step - energy) < Math.abs(ENERGY_PRESET_STEPS[best] - energy)) best = index;
+                    });
+                    initialSlider.value = String(best);
+                } else {
+                    // 上限被调高：0 到上限每 50 一档，超出的值压回上限
+                    initialSlider.min = '0';
+                    initialSlider.max = String(cap);
+                    initialSlider.step = '50';
+                    const snapped = Math.max(0, Math.min(cap, Math.round(energy / 50) * 50));
+                    initialSlider.value = String(snapped);
+                }
+                syncInitial();
+            };
+
+            const syncCap = () => {
+                const min = Number(capSlider.min) || 100;
+                const max = Number(capSlider.max) || 500;
+                const value = Number(capSlider.value) || min;
+                if (capValueEl) capValueEl.textContent = String(value);
+                capSlider.style.setProperty('--fill', `${((value - min) / (max - min)) * 100}%`);
+                applyInitialMode(value);
+            };
+
+            const syncAll = () => {
+                const visible = checkbox && checkbox.checked;
+                initialBox.style.display = visible ? 'block' : 'none';
+                capBox.style.display = visible ? 'block' : 'none';
+                syncCap();
+            };
+
+            initialSlider.addEventListener('input', syncInitial);
+            capSlider.addEventListener('input', syncCap);
+            checkbox?.addEventListener('change', syncAll);
+            syncAll();
+            syncers.push(syncAll);
         });
 
         // 房间设置回填时（建房 / 加入 / 重进）也要把滑块拉回原样，事件触发不到这里
@@ -326,19 +385,50 @@ class PlayerSetup {
         const slider = document.getElementById(sliderId);
         const checkbox = document.getElementById(checkboxId);
         if (!slider || !checkbox || !checkbox.checked) return 0;
-        return INITIAL_ENERGY_STEPS[Number(slider.value)] || 0;
+        const value = Number(slider.value) || 0;
+        return slider.step === '1' ? (ENERGY_PRESET_STEPS[value] || 0) : value;
     }
 
-    /* 从上次的配置里恢复起手积分：档位、是否露出、显示数值一起对齐 */
-    restoreInitialEnergy(sliderId, checkboxId, energy) {
+    /* 读当前选中的积分上限（没开道具模式就是默认 100） */
+    readMaxEnergy(sliderId, checkboxId) {
         const slider = document.getElementById(sliderId);
         const checkbox = document.getElementById(checkboxId);
+        if (!slider || !checkbox || !checkbox.checked) return 100;
+        return Number(slider.value) || 100;
+    }
+
+    /* 从上次的配置里恢复起手积分：按当前档位方案对齐，且不超过上限 */
+    restoreInitialEnergy(sliderId, checkboxId, energy) {
+        const slider = document.getElementById(sliderId);
         if (slider) {
-            const index = INITIAL_ENERGY_STEPS.indexOf(Number(energy) || 0);
-            slider.value = String(index >= 0 ? index : 0);
+            const target = Number(energy) || 0;
+            if (slider.step === '1') {
+                let best = 0;
+                ENERGY_PRESET_STEPS.forEach((step, index) => {
+                    if (Math.abs(step - target) < Math.abs(ENERGY_PRESET_STEPS[best] - target)) best = index;
+                });
+                slider.value = String(best);
+            } else {
+                const max = Number(slider.max) || 100;
+                const snapped = Math.round(target / 50) * 50;
+                slider.value = String(Math.max(0, Math.min(max, snapped)));
+            }
             slider.dispatchEvent(new Event('input'));
         }
-        checkbox?.dispatchEvent(new Event('change'));
+        document.getElementById(checkboxId)?.dispatchEvent(new Event('change'));
+    }
+
+    /* 从上次的配置里恢复积分上限：值夹在滑块范围内，显示数值一起对齐 */
+    restoreMaxEnergy(sliderId, checkboxId, cap) {
+        const slider = document.getElementById(sliderId);
+        if (slider) {
+            const min = Number(slider.min) || 100;
+            const max = Number(slider.max) || 500;
+            const value = Math.max(min, Math.min(max, Number(cap) || 100));
+            slider.value = String(value);
+            slider.dispatchEvent(new Event('input'));
+        }
+        document.getElementById(checkboxId)?.dispatchEvent(new Event('change'));
     }
 
     // 设置AI玩家配置
@@ -1822,7 +1912,8 @@ class PlayerSetup {
             botDifficulties: Object.fromEntries(this.botDifficulties),
             skillMode: skillMode,
             happyMode: happyMode,
-            initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox')
+            initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox'),
+            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox')
         };
 
         console.log('游戏配置:', gameConfig);
@@ -1867,6 +1958,7 @@ class PlayerSetup {
             skillMode: skillMode,
             happyMode: happyMode,
             initialEnergy: this.readInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox'),
+            maxEnergy: this.readMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox'),
             players: this.localMultiplayerConfig.players.map(player => ({
                 id: player.id,
                 name: player.name.trim(),
@@ -1923,7 +2015,8 @@ class PlayerSetup {
             username: (document.getElementById('playerUsername') || { value: '' }).value.trim() || '玩家',
             skillMode: checked('aiSkillModeCheckbox'),
             happyMode: checked('aiHappyModeCheckbox'),
-            initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox')
+            initialEnergy: this.readInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox'),
+            maxEnergy: this.readMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox')
         };
     }
 
@@ -1946,7 +2039,8 @@ class PlayerSetup {
             botDifficulties: difficulties,
             skillMode: checked('localSkillModeCheckbox'),
             happyMode: checked('localHappyModeCheckbox'),
-            initialEnergy: this.readInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox')
+            initialEnergy: this.readInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox'),
+            maxEnergy: this.readMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox')
         };
     }
 
@@ -2023,6 +2117,8 @@ class PlayerSetup {
                         skillModeCheckbox.checked = config.skillMode;
                         console.log('恢复道具模式状态:', config.skillMode);
                     }
+                    // 先恢复上限，起手积分的档位上限要跟着它走
+                    this.restoreMaxEnergy('aiMaxEnergySlider', 'aiSkillModeCheckbox', config.maxEnergy);
                     this.restoreInitialEnergy('aiInitialEnergySlider', 'aiSkillModeCheckbox', config.initialEnergy);
                 }
                 // 恢复欢乐模式勾选状态
@@ -2103,6 +2199,8 @@ class PlayerSetup {
                         console.log('恢复本地多人道具模式状态:', config.skillMode);
                     }
                 }
+                // 先恢复上限，起手积分的档位上限要跟着它走
+                this.restoreMaxEnergy('localMaxEnergySlider', 'localSkillModeCheckbox', config.maxEnergy);
                 this.restoreInitialEnergy('localInitialEnergySlider', 'localSkillModeCheckbox', config.initialEnergy);
 
                 // 恢复欢乐模式勾选状态

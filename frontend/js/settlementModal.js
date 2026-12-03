@@ -557,6 +557,8 @@ class SettlementModal {
      */
     renderReplayEntry() {
         const sessionId = window.multiplayerGameManager?.gameSessionId;
+        // 观战局不归本机：别把它取回来塞进「最近对局」
+        const isSpectator = window.gameInstance?.multiplayerGameManager?.isSpectator;
         // 联机局的权威档案在服务端，本地引擎里没有它的数据
         const archive = !sessionId && engineAdapter?.ready
             ? engineAdapter.getReplay(activePlayerManager.getActivePlayers().map((color) => {
@@ -573,7 +575,7 @@ class SettlementModal {
             // 单机这局顺手记进「最近对局」，首页面板里能直接重看
             const replayId = addRecentReplay(archive);
             attachReplayId(this._recordedGame, replayId);
-        } else if (sessionId) {
+        } else if (sessionId && !isSpectator) {
             // 联机这局得把服务端档案取回来再入库，否则列表里查不到它
             this.cacheRemoteReplay(sessionId);
         }
@@ -604,6 +606,8 @@ class SettlementModal {
      */
     recordFinishedGame() {
         if (this._recordedGame) return;
+        // 观战局不是自己打的：本机没有该局的席位，别算进个人战绩
+        if (window.gameInstance?.multiplayerGameManager?.isSpectator) return;
         const gs = this.gameState;
         if (!gs) return;
 

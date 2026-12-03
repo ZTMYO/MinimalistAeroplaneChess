@@ -872,6 +872,22 @@ class GameState {
         return this._initialEnergy;
     }
 
+    /**
+     * 本局的积分上限（道具模式里可配置，100~500，默认 100）。
+     * 与初始积分一样读开局配置并缓存；联机以服务端快照为准。
+     */
+    getMaxEnergy() {
+        if (this._maxEnergy === undefined) {
+            try {
+                const raw = sessionStorage.getItem('gameConfig');
+                this._maxEnergy = raw ? (Number(JSON.parse(raw).maxEnergy) || 100) : 100;
+            } catch (error) {
+                this._maxEnergy = 100;
+            }
+        }
+        return this._maxEnergy;
+    }
+
 
     // 重置游戏
     async resetGame() {

@@ -242,9 +242,12 @@ async function stepForward() {
         // 掷骰：闪一段再定格（点数取事件里的，不重新摇）
         const diceEvent = (events || []).find((event) => event.type === 'dice' && event.value);
         if (diceEvent) {
+            const skillManager = window.gameInstance?.skillManager;
             if (diceEvent.item === 'polyhedral-dice') {
-                window.gameInstance?.skillManager?.showPolyhedralDice?.(diceEvent.value);
+                skillManager?.showPolyhedralDice?.(diceEvent.value);
             } else {
+                // 上一手多面骰的数字牌还占着中央位置，先收回来，普通骰的闪烁才看得见
+                skillManager?.restoreDiceIcon?.();
                 await enginePlayback.playRollAnimation?.(diceEvent.value);
                 const diceDisplay = document.getElementById('diceDisplay');
                 if (diceDisplay) diceDisplay.classList.toggle('remote-dice', diceEvent.item === 'remote-dice');
@@ -274,6 +277,8 @@ async function replayTo(target) {
     engineAdapter.restoreReplay(view.archive);
     // 终点勾号是直接换 SVG 图案（href=#checkmark）画的，回到从前必须换回来
     document.querySelectorAll('#board-svg use[href="#checkmark"]').forEach((element) => element.setAttribute('href', '#chess'));
+    // 中央位置回到普通骰子：倒回重看时，上一趟留下的数字牌不能带过来
+    window.gameInstance?.skillManager?.restoreDiceIcon?.();
     gameInfo.clearMessages?.();
     gameState.titleStats = structuredClone(view.pristine.titleStats);
     gameState.diceStatistics = structuredClone(view.pristine.diceStatistics);
@@ -312,7 +317,10 @@ async function replayTo(target) {
 
     engineAdapter.projectTo(gameState);
     view.game?.animation?.updateAllChessPositions?.(false);
-    energyManager.syncFromState(engineAdapter.state ? engineAdapter.state.energy : {});
+    energyManager.syncFromState(
+        engineAdapter.state ? engineAdapter.state.energy : {},
+        engineAdapter.state ? engineAdapter.state.maxEnergy : undefined
+    );
     uiUpdater.updateUI();
     updateBar();
 }

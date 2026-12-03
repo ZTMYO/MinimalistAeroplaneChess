@@ -16,6 +16,7 @@ import {
     countBeats,
     toSnapshot,
     makeRng,
+    normalizeEnergyCap,
     ENGINE_VERSION,
     PLAYERS
 } from '../../shared/engine.mjs';
@@ -74,8 +75,8 @@ class EngineAdapter {
     }
 
     /** 开新局：完全由引擎重建初始状态 */
-    reset({ players = PLAYERS, piecesPerPlayer = 4, happy = false, skillMode = false, startEnergy = 0, currentPlayer = null } = {}) {
-        this.state = createState({ players, piecesPerPlayer, happy, skillMode, startEnergy });
+    reset({ players = PLAYERS, piecesPerPlayer = 4, happy = false, skillMode = false, startEnergy = 0, maxEnergy = 0, currentPlayer = null } = {}) {
+        this.state = createState({ players, piecesPerPlayer, happy, skillMode, startEnergy, maxEnergy });
         this.defeatCounts = emptyDefeatMatrix(players);
         // 单机也要能回放：一局一颗种子，动作按序留档（和联机的服务端档案同一套口径）
         this.seed = Math.floor(Math.random() * 0xffffffff);
@@ -131,6 +132,10 @@ class EngineAdapter {
         });
 
         const state = this.state;
+        // 积分上限以权威快照为准：房主可以把上限调到 100~500
+        if (snapshot.maxEnergy !== undefined) {
+            state.maxEnergy = normalizeEnergyCap(snapshot.maxEnergy);
+        }
         state.phase = snapshot.gamePhase === 'finished' ? 'ended' : (snapshot.gamePhase || 'rolling');
         state.dice = snapshot.diceValue > 0 ? snapshot.diceValue : null;
         // 积分是服务端算的：快照里带什么就是什么，本地不再自己记账
@@ -276,7 +281,8 @@ class EngineAdapter {
             piecesPerPlayer: archive.pieceCount || 4,
             happy: Boolean(archive.happy),
             skillMode: Boolean(archive.skillMode),
-            startEnergy: Number(archive.startEnergy) || 0
+            startEnergy: Number(archive.startEnergy) || 0,
+            maxEnergy: Number(archive.maxEnergy) || 0
         });
         this.defeatCounts = emptyDefeatMatrix(archive.colors);
         this.seed = archive.seed;
@@ -343,6 +349,7 @@ class EngineAdapter {
             happy: this.state.happy ? 1 : 0,
             skillMode: this.state.skillMode ? 1 : 0,
             startEnergy: gameState.getInitialEnergy ? gameState.getInitialEnergy() : 0,
+            maxEnergy: this.state.maxEnergy || 0,
             players: (players || []).map((p) => [p.color, p.nickname, p.isAI ? 1 : 0, p.emoji || '']),
             actionCount: this.actions.length,
             actions: this.actions,

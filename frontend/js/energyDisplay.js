@@ -3,13 +3,29 @@ import { ENERGY_MAX } from '../../shared/engine.mjs';
 class EnergyDisplay {
     constructor() {
         this.energyBars = {}; // 存储每个玩家的积分条元素
-        this.maxEnergy = ENERGY_MAX; // 上限只有引擎那一份
+        this.maxEnergy = ENERGY_MAX; // 默认上限；本局可配置值由 energyManager 同步
+    }
+
+    /** 积分上限变化：按当前积分重算所有已有积分条的填充比例 */
+    setMaxEnergy(value) {
+        const cap = Number(value);
+        if (!Number.isFinite(cap) || cap <= 0) return;
+        this.maxEnergy = cap;
+        Object.keys(this.energyBars).forEach((key) => {
+            if (!this.energyBars[key]) return;
+            const player = Number(key);
+            const energy = window.energyManager?.getEnergy?.(player);
+            if (Number.isFinite(energy)) this.updateEnergyBar(player, energy);
+        });
     }
 
     /**
      * 初始化积分条UI
      */
     init() {
+        // 上限以 energyManager 为准：它可能在本模块创建前就按开局配置设好了
+        const cap = window.energyManager?.maxEnergy;
+        if (Number.isFinite(cap) && cap > 0) this.maxEnergy = cap;
         // 为每个玩家创建积分条
         for (let player = 1; player <= 4; player++) {
             this.createEnergyBar(player);

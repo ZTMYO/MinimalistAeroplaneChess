@@ -81,7 +81,7 @@ function calcPlayerProgress(state, color, trackEnd) {
 }
 
 class AuthoritySession {
-    constructor(engine, { gameSessionId, colors, pieceCount, happy, skillMode = false, startEnergy = 0, seed = null, players = [] }, codec) {
+    constructor(engine, { gameSessionId, colors, pieceCount, happy, skillMode = false, startEnergy = 0, maxEnergy = 0, seed = null, players = [] }, codec) {
         this.engine = engine;
         this.codec = codec;
         this.gameSessionId = gameSessionId;
@@ -91,7 +91,8 @@ class AuthoritySession {
         this.pieceCount = pieceCount;
         this.happy = happy;
         this.seq = 0;
-        this.state = engine.createState({ players: this.colors, piecesPerPlayer: pieceCount, happy, skillMode, startEnergy });
+        this.maxEnergy = engine.normalizeEnergyCap(maxEnergy);
+        this.state = engine.createState({ players: this.colors, piecesPerPlayer: pieceCount, happy, skillMode, startEnergy, maxEnergy: this.maxEnergy });
         this.defeats = engine.emptyDefeatMatrix(this.colors);
         this.progressHistory = [];
         // 已广播过的事件流按批累积：刷新/重连的客户端据此重建右侧战报，
@@ -114,6 +115,7 @@ class AuthoritySession {
             happy,
             skillMode,
             startEnergy,
+            maxEnergy: this.maxEnergy,
             players: Array.isArray(players) ? players : []
         };
     }
@@ -271,6 +273,7 @@ async function createAuthoritySession(options) {
         happy: Boolean(options.happy),
         skillMode: Boolean(options.skillMode),
         startEnergy: Number(options.startEnergy) || 0,
+        maxEnergy: Number(options.maxEnergy) || 0,
         seed: options.seed,
         players: options.players,
     }, codec);

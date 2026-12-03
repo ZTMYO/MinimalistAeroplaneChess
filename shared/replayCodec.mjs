@@ -89,6 +89,7 @@ export function encodeArchive(archive) {
         happy: archive.happy ? 1 : 0,
         skillMode: archive.skillMode ? 1 : 0,
         startEnergy: archive.startEnergy || 0,
+        maxEnergy: archive.maxEnergy || 0,
         players: (archive.players || []).map((player) => [player.color, player.nickname, player.isAI ? 1 : 0, player.emoji || '']),
         finished: archive.finished ? 1 : 0,
         winner: archive.winner || 0,
@@ -110,6 +111,7 @@ export function decodeArchive(packed) {
         happy: Boolean(packed.happy),
         skillMode: Boolean(packed.skillMode),
         startEnergy: packed.startEnergy || 0,
+        maxEnergy: packed.maxEnergy || 0,
         players: (packed.players || []).map((player) => ({
             color: player[0],
             nickname: player[1],

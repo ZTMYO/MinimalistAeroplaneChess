@@ -241,6 +241,8 @@ async function startAuthoritySession(gameSession) {
     skillMode: gameSession.skillMode,
     // 初始积分：房主在房间里选的值优先，没选过才退回环境变量给的启动资金
     startEnergy: Number(gameSession.initialEnergy || process.env.START_ENERGY) || 0,
+    // 积分上限：房主可配（100~500），未配置时交给引擎默认值
+    maxEnergy: Number(gameSession.maxEnergy) || 0,
     // 回放用：这颗种子定死整局的随机，动作流跟着一起留档
     seed: crypto.randomInt(0, 0xffffffff),
     players
@@ -586,6 +588,24 @@ function withGameSessionValidation(handler) {
   };
 }
 
+// 摘掉某人的观战身份：观战席位同时挂在房间（spectators/spectatorNames）和会话（spectators）上，
+// 离开观战页要一起清，返回 true 表示本来就是观战者。
+function detachSpectator(playerId) {
+  const spectatingRoomCode = roomManager.playerSpectatingRooms.get(playerId);
+  if (!spectatingRoomCode) return false;
+  const room = roomManager.getRoom(spectatingRoomCode);
+  if (room) {
+    room.spectators.delete(playerId);
+    room.spectatorNames.delete(playerId);
+    if (room.gameSessionId) {
+      const gameSession = roomManager.getGameSession(room.gameSessionId);
+      if (gameSession) gameSession.spectators.delete(playerId);
+    }
+  }
+  roomManager.playerSpectatingRooms.delete(playerId);
+  return true;
+}
+
 // -------------------------- 断开连接处理（优化冗余逻辑）--------------------------
 function handlePlayerDisconnect(playerId) {
   console.log(`处理玩家 ${playerId} 断开连接`);
@@ -769,20 +789,7 @@ function handlePlayerDisconnect(playerId) {
   }
 
   // 1.5 观战者处理
-  const spectatingRoomCode = roomManager.playerSpectatingRooms.get(playerId);
-  if (spectatingRoomCode) {
-    const room = roomManager.getRoom(spectatingRoomCode);
-    if (room) {
-      room.spectators.delete(playerId);
-      room.spectatorNames.delete(playerId);
-      if (room.gameSessionId) {
-        const gameSession = roomManager.getGameSession(room.gameSessionId);
-        if (gameSession) {
-          gameSession.spectators.delete(playerId);
-        }
-      }
-    }
-    roomManager.playerSpectatingRooms.delete(playerId);
+  if (detachSpectator(playerId)) {
     return;
   }
 
@@ -880,6 +887,9 @@ function forceDetachPlayerFromExistingContexts(playerId, nextRoomCode = null, is
   if (currentRoomCode && nextRoomCode && currentRoomCode === nextRoomCode) {
     return;
   }
+
+  // 观战者加入/创建房间时，观战身份也要一并摘掉，避免遗留映射让后续退房间被短路
+  detachSpectator(playerId);
 
   if (currentSessionId) {
     const gs = roomManager.getGameSession(currentSessionId);
@@ -1082,6 +1092,11 @@ wss.on('connection', (ws) => {
 
       // 如果玩家已经有了新的WebSocket连接（例如从房间页跳转到游戏页），
       if (switchedConnection) {
+        // 观战身份跟着「观战连接」走：接手的新连接不是观战连接，说明人已经离开观战页，
+        // 得把观战席位摘掉，否则回大厅后 admin 还显示「观战中」，退房间也会被当作观战者短路。
+        if (!currentWs.isSpectatingConnection) {
+          detachSpectator(playerId);
+        }
         console.log(`玩家 ${playerId} WebSocket 连接已切换到新连接，跳过断线处理`);
         return;
       }
@@ -1546,6 +1561,9 @@ function handleSpectateRoom(ws, playerId, message) {
     return;
   }
 
+  // 换房间观战：先把上一家的观战席位摘掉，否则旧房间的广播会继续投到这条连接上
+  detachSpectator(playerId);
+
   // 如果观战者本身就是游戏中的玩家，转为重连而非观战
   if (room.gameSessionId) {
     const gameSession = roomManager.getGameSession(room.gameSessionId);
@@ -1572,21 +1590,35 @@ function handleSpectateRoom(ws, playerId, message) {
   }
 
   // 正常观战者
-  const MAX_SPECTATORS = 5;
-  if (room.spectators.size >= MAX_SPECTATORS) {
-    ws.send(JSON.stringify({ type: 'error', message: '观战人数已满' }));
-    return;
+  // 已经是本房间玩家（例如还没开局时又点了一次观战）：不再占观战席位，
+  // 否则 players 与 spectators 两条投递路径会各发一遍，发送端会看到两条一样的聊天。
+  const roomMember = room.players.get(playerId) || null;
+  if (!roomMember) {
+    const MAX_SPECTATORS = 5;
+    if (room.spectators.size >= MAX_SPECTATORS) {
+      ws.send(JSON.stringify({ type: 'error', message: '观战人数已满' }));
+      return;
+    }
   }
 
   roomManager.setPlayerConnection(playerId, ws);
-  roomManager.playerSpectatingRooms.set(playerId, roomCode);
-  room.spectators.add(playerId);
-  room.spectatorNames.set(playerId, sanitizeText(message.nickname).trim() || spectatorDisplayName(playerId));
+  if (roomMember) {
+    roomMember.ws = ws;
+    roomMember.isConnected = true;
+    roomMember.disconnectedAt = null;
+    roomManager.playerSpectatingRooms.delete(playerId);
+  } else {
+    roomManager.playerSpectatingRooms.set(playerId, roomCode);
+    room.spectators.add(playerId);
+    room.spectatorNames.set(playerId, sanitizeText(message.nickname).trim() || spectatorDisplayName(playerId));
+    // 标记这条连接是观战连接：断线去抖时用它区分「观战页重连」和「已回大厅」
+    ws.isSpectatingConnection = true;
 
-  if (room.gameSessionId) {
-    const gameSession = roomManager.getGameSession(room.gameSessionId);
-    if (gameSession) {
-      gameSession.spectators.add(playerId);
+    if (room.gameSessionId) {
+      const gameSession = roomManager.getGameSession(room.gameSessionId);
+      if (gameSession) {
+        gameSession.spectators.add(playerId);
+      }
     }
   }
 
@@ -1847,20 +1879,7 @@ const handleKickPlayer = withRoomValidation((ws, playerId, message, room) => {
 
 function handleLeaveRoom(ws, playerId, message = {}, isSilentMigration = false) {
   // 处理观战者离开
-  const spectatingRoomCode = roomManager.playerSpectatingRooms.get(playerId);
-  if (spectatingRoomCode) {
-    const room = roomManager.getRoom(spectatingRoomCode);
-    if (room) {
-      room.spectators.delete(playerId);
-      room.spectatorNames.delete(playerId);
-      if (room.gameSessionId) {
-        const gameSession = roomManager.getGameSession(room.gameSessionId);
-        if (gameSession) {
-          gameSession.spectators.delete(playerId);
-        }
-      }
-    }
-    roomManager.playerSpectatingRooms.delete(playerId);
+  if (detachSpectator(playerId)) {
     return;
   }
 
@@ -2224,7 +2243,8 @@ function handleStartGame(ws, playerId, message) {
     hostPlayer ? hostPlayer.id : null,
     room.settings.skillMode,
     room.settings.happyMode,
-    room.settings.initialEnergy
+    room.settings.initialEnergy,
+    room.settings.maxEnergy
   );
 
   // 继承房间内的观战者
@@ -3216,7 +3236,12 @@ app.get('/api/online-users', (req, res) => {
       else if (roomManager.playerSpectatingRooms.has(playerId)) {
         status = 'spectating';
         roomCode = roomManager.playerSpectatingRooms.get(playerId);
-        // 观战者通常没有存储在房间的 players Map 里，使用默认昵称或尝试从之前的连接中寻找
+        // 观战者不在房间的 players Map 里，昵称得从观战席位表取，否则会退回默认的「玩家_xxx」
+        const spectatedRoom = roomManager.getRoom(roomCode);
+        const spectatorName = spectatedRoom && spectatedRoom.spectatorNames
+          ? spectatedRoom.spectatorNames.get(playerId)
+          : null;
+        if (spectatorName) nickname = spectatorName;
       }
       // 3. 检查是否在房间中
       else {

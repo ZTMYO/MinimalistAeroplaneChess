@@ -297,10 +297,14 @@ export class FlyingChessGameBase {
                     happy: gameState.isHappyMode(),
                     skillMode: gameState.isSkillModeEnabled(),
                     startEnergy: gameState.getInitialEnergy(),
+                    maxEnergy: gameState.getMaxEnergy(),
                     currentPlayer: gameState.getCurrentPlayer()
                 });
                 gameState.engineDriven = true;
-                energyManager.syncFromState(engineAdapter.state ? engineAdapter.state.energy : {});
+                energyManager.syncFromState(
+                    engineAdapter.state ? engineAdapter.state.energy : {},
+                    engineAdapter.state ? engineAdapter.state.maxEnergy : undefined
+                );
             }
 
             uiUpdater.updateUI();
@@ -451,6 +455,18 @@ export class FlyingChessGameBase {
         }
     }
 
+
+    // 每秒刷新「完成进度」面板上的已用时（对战页与观战页共用）
+    startElapsedTicker() {
+        const render = () => {
+            const element = document.getElementById('progressElapsed');
+            if (!element) return;
+            element.textContent = gameState.gameStartTime ? gameState.getFormattedGameDuration() : '';
+        };
+        render();
+        if (this.elapsedInterval) clearInterval(this.elapsedInterval);
+        this.elapsedInterval = setInterval(render, 1000);
+    }
 
     // 处理游戏开始时的bot逻辑
     handleGameStart() {

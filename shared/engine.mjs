@@ -34,11 +34,20 @@ export const PIECES_PER_PLAYER = 4;
 
 // -------------------------- 道具模式积分 --------------------------
 // 积分只在道具模式里存在，规则一律由引擎算：前后端同一份，客户端不再自己记账再上报。
-export const ENERGY_MAX = 100;
+export const ENERGY_MAX = 100;              // 默认积分上限（未配置时）
+export const ENERGY_CAP_MIN = 100;          // 可配置积分上限的下界
+export const ENERGY_CAP_MAX = 500;          // 可配置积分上限的上界
 export const ENERGY_BASE = 15;              // 击败保底积分
 export const ENERGY_PROGRESS_COEF = 0.85;   // 按对手损失的完成度加成
 export const HAPPY_BONUS_PER_ENEMY = 20;    // 欢乐模式每撞一颗给的分
 export const MYSTERY_BOX_MAX = 40;          // 盲盒开出 0~40
+
+/** 积分上限归一：非法值回落到默认 100，超出范围夹紧 */
+export function normalizeEnergyCap(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return ENERGY_MAX;
+    return Math.max(ENERGY_CAP_MIN, Math.min(ENERGY_CAP_MAX, Math.round(num)));
+}
 
 // 道具价目表（唯一一份，AI 决策与界面提示都读它）
 export const ITEM_COSTS = {
@@ -111,7 +120,8 @@ export function nextJumpRel(rel) {
     return isJumpRel(rel) ? rel + JUMP_STEP : null;
 }
 
-export function createState({ players = PLAYERS, piecesPerPlayer = PIECES_PER_PLAYER, happy = false, skillMode = false, startEnergy = 0 } = {}) {
+export function createState({ players = PLAYERS, piecesPerPlayer = PIECES_PER_PLAYER, happy = false, skillMode = false, startEnergy = 0, maxEnergy = ENERGY_MAX } = {}) {
+    const energyCap = normalizeEnergyCap(maxEnergy);
     const state = {
         order: [...players],
         currentIndex: 0,
@@ -127,6 +137,8 @@ export function createState({ players = PLAYERS, piecesPerPlayer = PIECES_PER_PL
         winner: null,
         happy,
         skillMode,
+        // 本局积分上限（道具模式可配置）：前后端与回放都按它夹紧
+        maxEnergy: energyCap,
         players: {},
         energy: {},
     };
@@ -137,7 +149,7 @@ export function createState({ players = PLAYERS, piecesPerPlayer = PIECES_PER_PL
             totalDistance: 0,
             defeats: 0,
         };
-        state.energy[id] = Math.min(Math.max(0, startEnergy), ENERGY_MAX);
+        state.energy[id] = Math.min(Math.max(0, startEnergy), energyCap);
     }
     return state;
 }
@@ -245,8 +257,9 @@ function teleportSpot(state, playerId, from, rng) {
 /** 加积分并返回实际到账数（封顶后的增量），道具模式下才有 */
 function grantEnergy(state, player, amount) {
     if (!state.skillMode || amount <= 0) return 0;
+    const cap = state.maxEnergy || ENERGY_MAX;
     const before = state.energy[player] || 0;
-    const after = Math.min(before + amount, ENERGY_MAX);
+    const after = Math.min(before + amount, cap);
     state.energy[player] = after;
     return after - before;
 }
@@ -701,7 +714,7 @@ function applyDebug(state, playerId, action, events, rng) {
     if (action.op === 'energy') {
         const player = Number(action.player);
         if (state.energy[player] === undefined) throw new Error('玩家不在本局');
-        state.energy[player] = Math.max(0, Math.min(ENERGY_MAX, Number(action.value) || 0));
+        state.energy[player] = Math.max(0, Math.min(state.maxEnergy || ENERGY_MAX, Number(action.value) || 0));
         return;
     }
     throw new Error('未知调试操作：' + action.op);
@@ -933,6 +946,7 @@ export function toSnapshot(state, { gameSessionId = null, seq = 0, events = [], 
         pieceCount: state.players[state.order[0]].chesses.length,
         happyMode: state.happy,
         skillMode: state.skillMode,
+        maxEnergy: state.maxEnergy || ENERGY_MAX,
         energy,
         playerChess,
         defeats,
