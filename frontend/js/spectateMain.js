@@ -76,7 +76,7 @@ class FlyingChessGame extends FlyingChessGameBase {
     }
 
     disableAllControls() {
-        // 隐藏技能入口；聊天与表情保留，观战者可以发言
+        // 技能入口先收起，确认道具模式后由只读道具面板接管；聊天与表情保留，观战者可以发言
         const skillBtn = document.getElementById('skillBtn');
         if (skillBtn) skillBtn.style.display = 'none';
         // 设置所有按钮的disabled状态（保留游戏规则、音效开关、结算弹框按钮可点击）

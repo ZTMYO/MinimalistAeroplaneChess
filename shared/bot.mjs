@@ -2,7 +2,7 @@
  * AI 决策：只吃引擎状态，返回一个待执行的动作，服务端与单机共用。
  * 走法评分读引擎 preview 的事件流（击败、跳子、飞棋、终点、碰撞都在里面）。
  */
-import { ITEM_COSTS, BASE, RUNWAY_START, TRACK_END, cellOf, chessProgress, movableChess, preview, teleportSpots } from './engine.mjs';
+import { ITEM_COSTS, BASE, RUNWAY_START, TRACK_END, cellOf, chessProgress, movableChess, preview, teleportSpots, planDroneDeployment } from './engine.mjs';
 import { isItemEnabled } from './items.mjs';
 
 const SCORE = {
@@ -10,13 +10,25 @@ const SCORE = {
     finish: 450,        // 送一块进终点
     beat: 500,          // 击败，另按对手损失加成
     jump: 300,
-    fly: 300,           // 飞棋在事件流里也是 jump，数值够用
+    fly: 300,
     collision: 550,     // 欢乐模式踩敌人换步数
-    takeoff: 200,
+    takeoff: 120,
     bounceWithBeat: 400,
     bounce: 20,
-    stackCrash: -200,   // 撞叠子双方都回家，正常模式要躲
+    stackCrash: -200,   // 碰撞事件缺棋子信息时的兜底
     normal: 50,
+    step: 12,
+    escape: 140,
+    danger: 90,
+    reroll: 150,
+    keepShield: 100,
+    keepStack: 60,
+    collideOwnBase: 180,
+    collideOwnProgress: 4,
+    collideEnemyBase: 120,
+    collideEnemyProgress: 4,
+    shieldBreak: 40,
+    droneDown: 160,
 };
 
 /** 该玩家还有几块没到终点 */
@@ -53,14 +65,40 @@ function victimProgressAt(state, victim, cell) {
     return best;
 }
 
+function canReachCell(state, enemyPlayer, chess, cell, maxSteps = 6) {
+    if (chess.finished || chess.pos === BASE || chess.pos >= RUNWAY_START) return false;
+    for (let step = 1; step <= maxSteps; step++) {
+        if (cellOf(enemyPlayer, chess.pos + step) === cell) return true;
+    }
+    return false;
+}
+
+function threatAtCell(state, player, cell) {
+    if (!Number.isInteger(cell) || cell <= 0) return 0;
+    let count = 0;
+    for (const id of state.order) {
+        if (id === player) continue;
+        for (const chess of state.players[id].chesses) {
+            if (canReachCell(state, id, chess, cell)) count += 1;
+        }
+    }
+    return count;
+}
+
 /** 一个候选走法值多少分（分数一样时取走得最远的） */
-function scoreMove(state, player, chessIndex, dice) {
+function scoreMove(state, player, chessIndex, dice, options = {}) {
+    const itemRoll = Boolean(options.itemRoll);
+    const remoteItem = options.remoteItem !== undefined ? Boolean(options.remoteItem) : state.diceItem === 'remote-dice';
     const result = preview(state, player, { type: 'move', chessIndex }, { dice });
     if (!result.ok) return null;
 
     const events = result.events;
     const first = events[0];
     const has = (type) => events.some((event) => event.type === type);
+    const movingChess = state.players[player].chesses[chessIndex];
+    const startPos = movingChess.pos;
+    const startCell = cellOf(player, startPos);
+    const startThreat = movingChess.shield ? 0 : threatAtCell(state, player, startCell);
     let score = 0;
 
     if (has('finish')) {
@@ -71,24 +109,83 @@ function scoreMove(state, player, chessIndex, dice) {
             score += SCORE.beat + victimProgressAt(state, event.targetPlayer, event.cell) * 3;
         }
         if (event.type === 'jump') score += SCORE.jump;
+        if (event.type === 'fly') score += SCORE.fly;
         if (event.type === 'collision_bonus') {
             score += SCORE.collision + (event.enemyCount || 1) * 100 + (event.steps || 0) * 15;
         }
-        if (event.type === 'collide') score += state.happy ? SCORE.collision : SCORE.stackCrash;
+        if (event.type === 'collide') {
+            if (state.happy) {
+                score += SCORE.collision;
+            } else {
+                let value = -(SCORE.collideOwnBase + chessProgress(startPos) * SCORE.collideOwnProgress);
+                let victims = 0;
+                for (const victim of event.chesses || []) {
+                    const enemyChess = state.players[victim.player] && state.players[victim.player].chesses[victim.index];
+                    if (!enemyChess) continue;
+                    victims += 1;
+                    value += SCORE.collideEnemyBase + chessProgress(enemyChess.pos) * SCORE.collideEnemyProgress;
+                }
+                if (!victims) value += SCORE.stackCrash;
+                if (event.shield) value += SCORE.shieldBreak;
+                if (!remoteItem) value += (event.reward || 0) * 2;
+                score += value;
+            }
+        }
+        if (event.type === 'blocked' && typeof event.reason === 'string' && event.reason.includes('shield')) {
+            score -= 40;
+        }
+        if (event.type === 'drone_down') score += SCORE.droneDown;
     }
 
     const walked = events.find((event) => event.type === 'walk');
-    if (first && first.type === 'launch') score += SCORE.takeoff;
-    else if (walked && walked.bounced) score += has('beat') ? SCORE.bounceWithBeat : SCORE.bounce;
-    else if (!has('finish') && !has('beat') && !has('jump') && !has('collision_bonus') && !has('collide')) score += SCORE.normal;
+    if (walked) {
+        score += (walked.to - walked.from) * SCORE.step;
+        const finalChess = result.state.players[player].chesses[chessIndex];
+        const finalCell = finalChess && !finalChess.finished ? cellOf(player, finalChess.pos) : null;
+        const landThreat = threatAtCell(result.state, player, finalCell);
+        const escaped = Math.min(3, Math.max(0, startThreat - landThreat));
+        const entered = Math.min(3, Math.max(0, landThreat - startThreat));
+        score += escaped * SCORE.escape;
+        score -= entered * SCORE.danger;
+        if (walked.bounceReason === 'shield') score += SCORE.shieldBreak;
+    }
+
+    if (startPos >= 1 && startPos < RUNWAY_START && !has('finish') && result.state.winner === null) {
+        if (movingChess.shield) {
+            score -= SCORE.keepShield;
+        } else {
+            const stacked = state.players[player].chesses.some((chess, index) => (
+                index !== chessIndex && !chess.finished && chess.pos >= 1 && chess.pos < RUNWAY_START
+                && cellOf(player, chess.pos) === startCell
+            ));
+            if (stacked) score -= SCORE.keepStack;
+        }
+    }
+
+    if (first && first.type === 'launch') {
+        let takeoff = SCORE.takeoff;
+        if (itemRoll) takeoff = Math.max(10, 80 - dice * 6);
+        const hasPieceOut = state.players[player].chesses.some((chess) => (
+            !chess.finished && chess.pos !== BASE
+        ));
+        if (!hasPieceOut) takeoff += 300;
+        score += takeoff;
+    } else if (walked && walked.bounced) {
+        score += has('beat') ? SCORE.bounceWithBeat : SCORE.bounce;
+    } else if (!has('finish') && !has('beat') && !has('jump') && !has('fly') && !has('collision_bonus') && !has('collide')) {
+        score += SCORE.normal;
+    }
+
+    if (dice === 6 && !itemRoll && result.state.winner === null) score += SCORE.reroll;
+
     return { score, dice };
 }
 
 /** 给定点数下最划算的走法 */
-function bestMove(state, player, dice, movable = movableChess(state, player, dice)) {
+function bestMove(state, player, dice, movable = movableChess(state, player, dice), options = {}) {
     let best = null;
     for (const chessIndex of movable) {
-        const scored = scoreMove(state, player, chessIndex, dice);
+        const scored = scoreMove(state, player, chessIndex, dice, options);
         if (!scored) continue;
         if (!best || scored.score > best.score) best = { ...scored, chessIndex };
     }
@@ -101,7 +198,7 @@ function bestDiceValue(state, player) {
     for (let value = 1; value <= 6; value++) {
         const movable = movableChess(state, player, value);
         if (!movable.length) continue;
-        const scored = bestMove(state, player, value, movable);
+        const scored = bestMove(state, player, value, movable, { itemRoll: true, remoteItem: true });
         if (!scored) continue;
         const worth = scored.score + value * 0.1; // 同分时走得远一点
         if (!best || worth > best.worth) best = { value, worth, score: scored.score, chessIndex: scored.chessIndex };
@@ -135,21 +232,7 @@ function onTrackCount(state, player) {
 function shieldThreats(state, player, chessIndex) {
     const mine = state.players[player].chesses[chessIndex];
     const cell = cellOf(player, mine.pos);
-    if (cell === null) return 0;
-    let count = 0;
-    for (const id of state.order) {
-        if (id === player) continue;
-        for (const enemy of state.players[id].chesses) {
-            if (enemy.finished || enemy.pos === BASE || enemy.pos >= RUNWAY_START) continue;
-            for (let step = 1; step <= 6; step++) {
-                if (cellOf(id, enemy.pos + step) === cell) {
-                    count += 1;
-                    break;
-                }
-            }
-        }
-    }
-    return count;
+    return threatAtCell(state, player, cell);
 }
 
 /** 上盾的对象：主轨道上威胁最大、且还没带盾的己方棋子（威胁相同时取走得最远的） */
@@ -172,12 +255,25 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
     const hard = difficulty === 'hard';
     const energy = state.energy[player] || 0;
 
-    // 道具：只有困难难度才买，优先级与旧前端一致（遥控 → 传送门 → 盲盒 → 多面骰）
+    // 道具：只有困难难度才买，顺序为 遥控 → 无人机 → 传送门 → 盲盒 → 多面骰 → 护盾
     // 只在本局启用的集合里挑；房间没开放的道具买了也会被引擎拒
     if (hard && state.phase === 'rolling' && state.skillMode && !state.pendingItem) {
         const threat = bestDiceValue(state, player);
         if (threat && threat.score >= SCORE.beat && energy >= ITEM_COSTS['remote-dice'] && isItemEnabled(state, 'remote-dice')) {
             return { type: 'item', item: 'remote-dice' };
+        }
+        if (!state.drone && !state.happy && energy >= ITEM_COSTS.drone && isItemEnabled(state, 'drone')) {
+            const myBest = state.players[player].chesses.reduce((best, chess) => (
+                chess.finished ? best : Math.max(best, chessProgress(chess.pos))
+            ), 0);
+            const plan = planDroneDeployment(state, player);
+            if (myBest < 85 && plan.target && plan.directed.length) {
+                const gap = playerProgress(state, plan.target.player) - playerProgress(state, player);
+                const targetProgress = chessProgress(plan.target.pos);
+                if (gap >= 30 && (targetProgress >= 65 || (targetProgress >= 50 && gap >= 60))) {
+                    return { type: 'item', item: 'drone' };
+                }
+            }
         }
         if (isBehind(state, player) && hasChessOnTrack(state, player) && energy >= ITEM_COSTS.teleport && teleportPick(state, player) && isItemEnabled(state, 'teleport')) {
             return { type: 'item', item: 'teleport' };
@@ -221,7 +317,8 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
             if (!movable.length) return state.drone ? { type: 'drone' } : null;
             return { type: 'move', chessIndex: movable[Math.floor(rng() * movable.length)] };
         }
-        const best = movable.length ? bestMove(state, player, state.dice, movable) : null;
+        const itemRoll = Boolean(state.diceItem);
+        const best = movable.length ? bestMove(state, player, state.dice, movable, { itemRoll, remoteItem: state.diceItem === 'remote-dice' }) : null;
         if (best) return { type: 'move', chessIndex: best.chessIndex };
         if (state.drone) return { type: 'drone' };
     }

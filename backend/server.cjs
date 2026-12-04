@@ -16,6 +16,7 @@ const {
   configureRoomManager
 } = require('./roomManager.cjs');
 const { DailyStats } = require('./dailyStats.cjs');
+const { ConnectionLog } = require('./connectionLog.cjs');
 
 const app = express();
 const server = http.createServer(app);
@@ -96,6 +97,7 @@ function requireBroadcastTarget(playerId) {
 // -------------------------- 每日统计 --------------------------
 // 实现与落盘都在 dailyStats.cjs：每天一份 JSON，重启接上、跨天归档
 const dailyStats = new DailyStats();
+const connectionLog = new ConnectionLog();
 
 // -------------------------- 服务端权威棋面 --------------------------
 // gameSessionId -> AuthoritySession。规则计算全部在 authority.cjs 里完成，
@@ -972,7 +974,8 @@ function forceDetachPlayerFromExistingContexts(playerId, nextRoomCode = null, is
   }
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const logEntry = connectionLog.record(req);
   let playerId = null;
 
   ws.on('message', (data) => {
@@ -982,6 +985,10 @@ wss.on('connection', (ws) => {
       // 初始化玩家ID
       if (!playerId) {
         playerId = message.playerId?.startsWith('player_') ? message.playerId : generatePlayerId();
+        if (logEntry) {
+          logEntry.playerId = playerId;
+          connectionLog.scheduleSave();
+        }
         console.log(`玩家 ${playerId} 连接`);
         // 发送连接确认
         ws.send(JSON.stringify({ type: 'connected', playerId }));

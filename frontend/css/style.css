@@ -1005,6 +1005,20 @@ body {
     filter: none;
 }
 
+.skill-panel.read-only .skill-item {
+    cursor: default;
+}
+
+.skill-panel.read-only .skill-item:hover {
+    border-color: var(--border-medium);
+    transform: none;
+}
+
+.skill-panel.read-only .skill-item:hover .skill-icon-container {
+    border-color: var(--border-soft);
+    box-shadow: none;
+}
+
 .skill-item.active {
     border-color: rgba(76, 175, 80, 0.8);
     background: rgba(76, 175, 80, 0.08);

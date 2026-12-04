@@ -21,6 +21,7 @@ class SkillManager {
         this.skillBtn = null;
         this.skillEnergyText = null;
         this.isPanelOpen = false;
+        this.readOnly = false;
         this.currentNotification = null;
         this.notificationTimeout = null;
         this.hintTimer = null;
@@ -30,9 +31,12 @@ class SkillManager {
      * 初始化道具管理器
      */
     init() {
-        // 检查是否启用道具模式
         const isSpectator = window.multiplayerGameManager && window.multiplayerGameManager.isSpectator;
-        if (!energyManager.isSkillModeEnabled() || isSpectator) {
+        if (isSpectator) {
+            this.setupSpectatorPanel();
+            return;
+        }
+        if (!energyManager.isSkillModeEnabled()) {
             // 隐藏道具按钮
             const skillBtn = document.getElementById('skillBtn');
             if (skillBtn) {
@@ -83,6 +87,42 @@ class SkillManager {
 
     }
 
+    setupSpectatorPanel() {
+        this.skillPanel = document.getElementById('skillPanel');
+        this.skillBtn = document.getElementById('skillBtn');
+        this.skillEnergyText = document.getElementById('skillEnergyText');
+        if (!this.skillPanel || !this.skillBtn) return;
+        if (!energyManager.isSkillModeEnabled()) {
+            this.skillBtn.classList.add('is-hidden');
+            this.skillBtn.style.display = 'none';
+            return;
+        }
+        this.readOnly = true;
+        this.skillBtn.classList.remove('is-hidden');
+        this.skillBtn.style.display = 'block';
+        this.skillPanel.classList.add('read-only');
+        const title = this.skillPanel.querySelector('.skill-panel-header h4');
+        if (title) title.textContent = '本局道具';
+        const hint = this.skillPanel.querySelector('.skill-energy-hint');
+        if (hint) hint.textContent = '观战中，仅展示本局启用的道具';
+        const energyDisplay = this.skillPanel.querySelector('.skill-energy-display');
+        if (energyDisplay) energyDisplay.style.display = 'none';
+        this.renderPanel();
+        if (this._spectatorPanelBound) return;
+        this._spectatorPanelBound = true;
+        this.skillBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            this.togglePanel();
+        });
+        document.addEventListener('click', (event) => {
+            if (this.isPanelOpen
+                && !this.skillPanel.contains(event.target)
+                && !this.skillBtn.contains(event.target)) {
+                this.closePanel();
+            }
+        });
+    }
+
     /**
      * 启动提示定时器
      */
@@ -108,7 +148,7 @@ class SkillManager {
      * 检查是否需要显示提示
      */
     checkAndShowHint() {
-        if (!this.skillBtn) return;
+        if (this.readOnly || !this.skillBtn) return;
 
         const localPlayer = this._panelPlayer();
 
@@ -143,6 +183,7 @@ class SkillManager {
      * 这样重复渲染、增删道具都不需要重新绑定。
      */
     bindSkillItemEvents() {
+        if (this.readOnly) return;
         const container = document.getElementById('skillPanelContent');
         if (!container || container.dataset.delegated === 'true') return;
         container.dataset.delegated = 'true';
@@ -164,11 +205,16 @@ class SkillManager {
         const isSkillMode = energyManager.isSkillModeEnabled();
         const loadingIndicator = document.getElementById('loadingIndicator');
         const isLoading = loadingIndicator && loadingIndicator.style.display === 'flex';
+        if (isSpectator) {
+            if (isSkillMode && !this.readOnly) this.setupSpectatorPanel();
+            skillBtn.style.display = isSkillMode && !isLoading ? 'block' : 'none';
+            return;
+        }
         // 检查是否处于AI托管状态
         const isAITakeoverActive = window.aiTakeoverManager && window.aiTakeoverManager.isActive;
 
         // 如果AI托管正在运行，则不显示技能按钮
-        if (isSpectator || !isSkillMode || isLoading || isAITakeoverActive) {
+        if (!isSkillMode || isLoading || isAITakeoverActive) {
             skillBtn.style.display = 'none';
         } else {
             skillBtn.style.display = 'block';
@@ -180,6 +226,7 @@ class SkillManager {
      * @param {HTMLElement} skillItem - 道具项元素
      */
     handleSkillClick(skillItem) {
+        if (this.readOnly) return false;
         const skillId = skillItem.dataset.skill;
         const cost = priceOf(skillId);
 
@@ -278,6 +325,7 @@ class SkillManager {
      * @param {number} player - 玩家编号
      */
     useSkill(skillId, player) {
+        if (this.readOnly) return;
         // 道具使用次数不在这里记：它由权威事件流统一记录（见 enginePlayback.recordItemUsage），
         // 各端数字一致，刷新后也能从事件流重建。这里再记一次会重复计数。
 
@@ -1346,8 +1394,10 @@ class SkillManager {
         this.isPanelOpen = true;
 
         // 更新积分显示和道具可用性
-        this.updateEnergyDisplay();
-        this.updateSkillAvailability();
+        if (!this.readOnly) {
+            this.updateEnergyDisplay();
+            this.updateSkillAvailability();
+        }
     }
 
     /**
@@ -1379,6 +1429,7 @@ class SkillManager {
      * 更新积分显示
      */
     updateEnergyDisplay() {
+        if (this.readOnly) return;
         if (!this.skillEnergyText) return;
 
         const currentEnergy = energyManager.getEnergy(this._panelPlayer());
@@ -1391,6 +1442,7 @@ class SkillManager {
      * 更新道具可用性状态
      */
     updateSkillAvailability() {
+        if (this.readOnly) return;
         const currentEnergy = energyManager.getEnergy(this._panelPlayer());
 
         const skillItems = document.querySelectorAll('#skillPanelContent .skill-item');

@@ -261,13 +261,70 @@ function cellOccupied(state, cell) {
     return false;
 }
 
-/** 无人机投放：随机挑一个没有棋子的主环格；几乎没有全满的可能，兜底允许任意环格 */
-function deployDrone(state, rng) {
-    const free = [];
+function ringBehind(cell, step) {
+    return ((cell - 1 - step + RING_LEN * 2) % RING_LEN) + 1;
+}
+
+function completionOf(state, player) {
+    return state.players[player].chesses.reduce((sum, chess) => sum + chessProgress(chess.pos, chess.finished), 0);
+}
+
+function mainTrackChesses(state, player) {
+    const out = [];
+    state.players[player].chesses.forEach((chess, index) => {
+        if (!chess.finished && chess.pos >= 1 && chess.pos < RUNWAY_START) out.push({ chess, index });
+    });
+    return out;
+}
+
+export function planDroneDeployment(state, playerId) {
+    const legal = [];
     for (let cell = 1; cell <= RING_LEN; cell++) {
-        if (!cellOccupied(state, cell)) free.push(cell);
+        if (state.drone && state.drone.cell === cell) continue;
+        if (!cellOccupied(state, cell)) legal.push(cell);
     }
-    const pool = free.length ? free : Array.from({ length: RING_LEN }, (_, index) => index + 1);
+    const legalSet = new Set(legal);
+
+    const ranked = state.order
+        .filter((id) => id !== playerId)
+        .sort((a, b) => completionOf(state, b) - completionOf(state, a));
+    let target = null;
+    for (const id of ranked) {
+        const list = mainTrackChesses(state, id);
+        if (!list.length) continue;
+        const piece = list.reduce((best, item) => (item.chess.pos > best.chess.pos ? item : best));
+        target = { player: id, index: piece.index, pos: piece.chess.pos, cell: cellOf(id, piece.chess.pos) };
+        break;
+    }
+
+    const ownRear = new Set();
+    for (const { chess } of mainTrackChesses(state, playerId)) {
+        const cell = cellOf(playerId, chess.pos);
+        for (let step = 1; step <= 6; step++) ownRear.add(ringBehind(cell, step));
+    }
+
+    const directedAll = [];
+    if (target) {
+        for (let step = 1; step <= 6; step++) {
+            const cell = ringBehind(target.cell, step);
+            if (legalSet.has(cell)) directedAll.push(cell);
+        }
+    }
+    const directed = directedAll.filter((cell) => !ownRear.has(cell));
+    const global = legal.filter((cell) => !ownRear.has(cell));
+
+    return { target, directed, directedAll, ownRear: [...ownRear], global, legal };
+}
+
+/** 无人机投放：优先定向，定向池空时全局随机 */
+function deployDrone(state, playerId, rng) {
+    const { directed, global, legal } = planDroneDeployment(state, playerId);
+    const allRing = Array.from({ length: RING_LEN }, (_, index) => index + 1);
+    let pool;
+    if (directed.length) pool = directed;
+    else if (global.length) pool = global;
+    else if (legal.length) pool = legal;
+    else pool = allRing;
     const cell = pool[Math.floor(rng() * pool.length)];
     state.drone = { cell };
     return cell;
@@ -831,7 +888,7 @@ function activateItem(state, player, item, events, rng) {
 
     if (item === 'drone') {
         // 投放后立即交出回合：无人机从下一位玩家起才可能被操控
-        const cell = deployDrone(state, rng);
+        const cell = deployDrone(state, player, rng);
         events.push({ type: 'item_activate', player, item, cost });
         events.push({ type: 'drone_deploy', player, cell });
         endTurn(state, events);

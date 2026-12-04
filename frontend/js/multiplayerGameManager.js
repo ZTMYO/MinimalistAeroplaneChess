@@ -942,8 +942,7 @@ class MultiplayerGameManager {
                 }
                 if (window.skillManager) {
                     window.skillManager.init();
-                    // 观战页的 init 会直接返回（不参与出手），面板卡片得单独补渲染一次；
-                    // 对战页重复渲染同一份内容，无副作用
+                    // 观战页走只读面板；这里补一次渲染，重复调用无副作用
                     window.skillManager.renderPanel?.();
                 }
                 if (this.gameInstance && this.gameInstance.energyDisplay) {

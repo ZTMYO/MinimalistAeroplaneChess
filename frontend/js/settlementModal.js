@@ -75,8 +75,9 @@ class SettlementModal {
         if (this.newGameBtn) {
             this.newGameBtn.addEventListener('click', () => {
                 // 观战模式直接返回主页
+                const isSpectatePage = /\/spectate(?:\.html)?\/?$/i.test(window.location.pathname);
                 const isSpectator = window.gameInstance?.multiplayerGameManager?.isSpectator;
-                if (isSpectator) {
+                if (isSpectator || isSpectatePage) {
                     window.location.href = '/';
                     return;
                 }
@@ -1349,6 +1350,11 @@ class SettlementModal {
      * 返回房间
      */
     returnToRoom() {
+        if (window.gameInstance?.multiplayerGameManager?.isSpectator
+            || /\/spectate(?:\.html)?\/?$/i.test(window.location.pathname)) {
+            window.location.href = '/';
+            return;
+        }
         // 清理历史数据，释放内存
         if (this.gameState && typeof this.gameState.clearProgressHistory === 'function') {
             this.gameState.clearProgressHistory();
