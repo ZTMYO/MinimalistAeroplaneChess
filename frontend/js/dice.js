@@ -145,6 +145,12 @@ class Dice {
             const { events } = item
                 ? engineAdapter.itemRoll(value, 6, item)
                 : engineAdapter.roll(value);
+            // 自动打给无人机：骰面在无人机开走之前就先转成紫色
+            const autoDrone = (events || []).some((event) => event.type === 'drone_walk' && event.auto);
+            if (autoDrone) {
+                this.gameState.isDroneDice = true;
+                this.uiUpdater.updateDiceDisplay(value, roller);
+            }
             const shake = await enginePlayback.play(events);
             engineAdapter.projectTo(this.gameState);
 

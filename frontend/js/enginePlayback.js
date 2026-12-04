@@ -220,10 +220,11 @@ function grantBeatEnergy(event, { animate = true } = {}) {
     const { player, targetPlayer, chess } = event;
     const energy = beatDisplayEnergy(event);
     if (!energy) return;
+    const source = event.drone ? 'droneBeat' : 'kill';
     if (animate) {
-        energyManager.addEnergy(player, energy, 'kill', targetPlayer, chess, 0, true);
+        energyManager.addEnergy(player, energy, source, targetPlayer, chess, 0, true);
     } else {
-        energyManager.addEnergyLine(player, energy, 'kill', targetPlayer, chess);
+        energyManager.addEnergyLine(player, energy, source, targetPlayer, chess);
         recordEnergyGainStat(player, energy);
     }
 }
@@ -275,14 +276,14 @@ async function playBeat(event) {
     moveBeats.set(player, (moveBeats.get(player) || 0) + 1);
 
     if (silentReplay) {
-        gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event));
+        gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event), Boolean(event.drone));
         // 道具模式下面板会过滤掉上面这行（改用积分行代替），静默回放要补出同一条，
         // 否则刷新后这一局里所有的击败都不见了
         grantBeatEnergy(event, { animate: false });
         return;
     }
     audioManager.playBeatSound();
-    gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event));
+    gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event), Boolean(event.drone));
     // 先缓存被击败棋子的当前屏幕坐标，供随后的积分粒子动画作为起点
     window.gameInstance?.multiplayerGameManager?.cacheDefeatedChessPosition(targetPlayer, chess);
     grantBeatEnergy(event);
@@ -786,7 +787,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             gameInfo.addStackCollision(event.player, event.targetPlayer, true, event.kind || 'stack');
             if (silentReplay) {
                 if (energy) {
-                    energyManager.addEnergyLine(event.player, energy, 'kill', event.targetPlayer);
+                    energyManager.addEnergyLine(event.player, energy, 'droneBeat', event.targetPlayer);
                     recordEnergyGainStat(event.player, energy);
                 }
                 break;
@@ -797,7 +798,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             const first = event.chesses && event.chesses[0];
             if (energy && first) {
                 window.gameInstance?.multiplayerGameManager?.cacheDefeatedChessPosition(event.targetPlayer, first.index);
-                energyManager.addEnergy(event.player, energy, 'kill', event.targetPlayer, first.index, 0, true);
+                energyManager.addEnergy(event.player, energy, 'droneBeat', event.targetPlayer, first.index, 0, true);
             }
             for (const victim of event.chesses || []) {
                 animation.moveChessToStart(victim.player, victim.index, null, true);

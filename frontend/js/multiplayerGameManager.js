@@ -1378,6 +1378,8 @@ class MultiplayerGameManager {
         }
 
         engineAdapter.applySnapshot(data);
+        // 自动打给无人机的紫色只属于这一手，回合交出后不再留在骰面上
+        gs.isDroneDice = false;
         engineAdapter.projectTo(gs);
         // 权威状态已落地：骰面重新由它推导（该换家就换家、该清就清）
         uiUpdater?.releaseDiceResult?.();

@@ -110,7 +110,9 @@ function runwayCell(player, step) {
 function beatable(cell, allowCross = false) {
     if (cell === null) return false;
     if (allowCross && cell >= CROSS_BASE && cell < CROSS_BASE + 2) return true;
-    return cell >= LAUNCH && cell <= RING_LEN;
+    // LAUNCH 只是「相对位置 0」的哨兵，所有玩家的起飞点都映射到它；
+    // 它不在主环上，不能当成真实格子做击败判定（否则弹回起飞点会打到别人家的起飞点棋子）
+    return cell > LAUNCH && cell <= RING_LEN;
 }
 
 export function isJumpRel(rel) {
@@ -219,7 +221,7 @@ function clearShield(state, player, index) {
 }
 
 function enemyAtCell(state, cell, excludePlayer) {
-    if (cell === null) return null;
+    if (cell === null || cell === LAUNCH) return null;
     for (const id of state.order) {
         if (id === excludePlayer) continue;
         const chesses = state.players[id].chesses;
@@ -234,7 +236,7 @@ function enemyAtCell(state, cell, excludePlayer) {
 
 /** 同一格上某位对手的全部棋子（欢乐模式按颗数算奖励，因此要拿全） */
 function enemiesAtCell(state, cell, excludePlayer) {
-    if (cell === null) return [];
+    if (cell === null || cell === LAUNCH) return [];
     for (const id of state.order) {
         if (id === excludePlayer) continue;
         const found = [];
@@ -978,7 +980,7 @@ function resolveDroneMove(state, playerId, events, auto = false) {
         state.players[playerId].defeats += 1;
         const eachReward = isRemoteDice ? 0 : beatReward(state, victim.pos);
         const gain = isRemoteDice ? 0 : grantEnergy(state, playerId, eachReward);
-        events.push({ type: 'beat', player: playerId, targetPlayer: victim.player, chess: victim.index, cell, itemRoll: state.diceItem, reward: eachReward, energy: gain });
+        events.push({ type: 'beat', player: playerId, targetPlayer: victim.player, chess: victim.index, cell, itemRoll: state.diceItem, reward: eachReward, energy: gain, drone: true });
     }
 }
 

@@ -117,7 +117,7 @@ class ChessPiece {
             }
         });
 
-        this.moveSelectedChess();
+        return this.moveSelectedChess();
     }
 
     /**

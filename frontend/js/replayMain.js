@@ -149,6 +149,7 @@ async function buildTrack(archive) {
     gameState.diceStatistics = structuredClone(view.pristine.diceStatistics);
     gameState.skillUsage = createSkillUsage();
     gameState.totalEnergyGained = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    gameState.isDroneDice = false;
     const announced = gameState.announcedTitles;
     gameState.announcedTitles = new Map();
     gameInfo.clearMessages?.();
@@ -248,7 +249,8 @@ async function stepForward() {
         const diceEvent = (events || []).find((event) => event.type === 'dice' && event.value);
         if (diceEvent) {
             // 骰子先于事件流定格：自动打给无人机的那一手要提前标成紫色
-            gameState.isDroneDice = (events || []).some((event) => event.type === 'drone_walk' && event.auto);
+            const autoDrone = (events || []).some((event) => event.type === 'drone_walk' && event.auto);
+            gameState.isDroneDice = autoDrone;
             const skillManager = window.gameInstance?.skillManager;
             if (diceEvent.item === 'polyhedral-dice') {
                 skillManager?.showPolyhedralDice?.(diceEvent.value);
@@ -265,6 +267,8 @@ async function stepForward() {
         // 无子可动的抖动由事件流给（只有 skip / pass 才带），不是每掷一次都抖
         const shake = events && events.length ? await enginePlayback.play(events) : null;
         if (shake) await enginePlayback.playDiceShake?.(shake);
+        // 自动打给无人机的紫色只属于这一手，回合交出后不再留在骰面上
+        gameState.isDroneDice = false;
         engineAdapter.projectTo(gameState);
         uiUpdater.updateUI();
         return (events || []).some((event) => event.type === 'turn');
@@ -291,6 +295,7 @@ async function replayTo(target) {
     gameState.diceStatistics = structuredClone(view.pristine.diceStatistics);
     gameState.skillUsage = createSkillUsage();
     gameState.totalEnergyGained = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    gameState.isDroneDice = false;
     // 已播报登记表从空开始，随重跑补齐：倒回重看时，后面的称号才会再弹一次
     gameState.announcedTitles = new Map();
     gameState.clearProgressHistory?.();

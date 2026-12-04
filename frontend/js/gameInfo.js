@@ -1,5 +1,6 @@
 import { playerNameManager } from './playerNameManager.js';
 import { gameState } from './gameState.js';
+import { energyIconSvg } from './itemCatalog.js';
 import { ITEM_BY_ID } from '../../shared/items.mjs';
 
 // 战报里的道具名以注册表为准，别再拿中文字符串硬比
@@ -269,7 +270,7 @@ class GameInfo {
         } else if (type === 'energy_gain') {
             if (messageData.data.source === 'happy_bonus') {
                 notificationText = this.formatCollisionAlert(player, messageData.data.targetPlayer, messageData.data.amount);
-            } else if (messageData.data.source !== 'kill' && messageData.data.source !== 'mysteryBox' && messageData.data.source !== 'drone' && !isNonLocal) {
+            } else if (messageData.data.source !== 'kill' && messageData.data.source !== 'droneBeat' && messageData.data.source !== 'mysteryBox' && messageData.data.source !== 'drone' && !isNonLocal) {
                 notificationText = '';
             } else {
                 const amountStr = Number.isInteger(messageData.data.amount) ? messageData.data.amount : messageData.data.amount.toFixed(1);
@@ -277,12 +278,15 @@ class GameInfo {
                 const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
                 const energySpan = `<span class="energy-value-text">+${amountStr}积分</span>`;
                 
-                if (messageData.data.source === 'kill') {
+                if (messageData.data.source === 'kill' || messageData.data.source === 'droneBeat') {
                     const targetPlayer = messageData.data.targetPlayer;
                     const hasTarget = targetPlayer !== undefined && targetPlayer !== null;
                     const targetName = hasTarget ? this.getPlayerName(targetPlayer) : '对手';
                     const targetSpan = hasTarget ? `<span class="player-text player-${targetPlayer}">${targetName}</span>` : `<span class="action-text">对手</span>`;
-                    notificationText = `${playerSpan}<span class="beat-text"> 击败 </span>${targetSpan} ${energySpan}`;
+                    const beatLead = messageData.data.source === 'droneBeat'
+                        ? `<span class="action-text"> 操控 </span><span class="skill-name-text">[${itemNameOf('drone')}]</span><span class="beat-text"> 击败 </span>`
+                        : `<span class="beat-text"> 击败 </span>`;
+                    notificationText = `${playerSpan}${beatLead}${targetSpan} ${energySpan}`;
                 } else if (messageData.data.source === 'mysteryBox') {
                     notificationText = `${playerSpan}<span class="action-text"> 使用了 </span><span class="skill-name-text">[${itemNameOf('mysteryBox')}]</span> ${energySpan}`;
                 } else if (messageData.data.source === 'drone') {
@@ -326,7 +330,7 @@ class GameInfo {
                 return this.formatChessMove(player, data.chessIndex, data.fromPosition, data.toPosition, data.moveType);
 
             case 'chess_beat':
-                return this.formatChessBeat(player, data.targetPlayer, data.targetChess, data.position);
+                return this.formatChessBeat(player, data.targetPlayer, data.targetChess, data.position, data.drone);
 
             case 'title_earned':
                 return this.formatTitleEarned(player, data.titleName, data.tier);
@@ -496,11 +500,13 @@ class GameInfo {
     }
 
     // 格式化棋子击败消息
-    formatChessBeat(player, targetPlayer, targetChess, position) {
+    formatChessBeat(player, targetPlayer, targetChess, position, drone = false) {
         const playerName = this.getPlayerName(player);
         const targetPlayerName = this.getPlayerName(targetPlayer);
         const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
-        const actionSpan = `<span class="beat-text"> 击败 </span>`;
+        const actionSpan = drone
+            ? `<span class="action-text"> 操控 </span><span class="skill-name-text">[${itemNameOf('drone')}]</span><span class="beat-text"> 击败 </span>`
+            : `<span class="beat-text"> 击败 </span>`;
         const targetSpan = `<span class="player-text player-${targetPlayer}">${targetPlayerName}</span>`;
         const exclamationSpan = `<span class="action-text">！</span>`;
 
@@ -595,9 +601,7 @@ class GameInfo {
         const targetSpan = `<span class="player-text player-${targetPlayer}">${targetPlayerName}</span>`;
         const deSpan = `<span class="action-text"> 的</span>`;
         const stackTextSpan = `<span class="stack-text"> [${kind === 'shield' ? '护盾' : '叠子'}] </span>`;
-        const collisionSpan = kind === 'shield'
-            ? `<span class="action-text">撞上，双方同归于尽，棋子返回起点</span>`
-            : `<span class="action-text">发生碰撞，双方碰撞的棋子返回起点</span>`;
+        const collisionSpan = `<span class="action-text">发生碰撞，双方碰撞的棋子返回起点</span>`;
 
         return `${playerSpan}${actionSpan}${targetSpan}${deSpan}${stackTextSpan}${collisionSpan}`;
     }
@@ -654,22 +658,24 @@ class GameInfo {
     formatEnergyGain(player, amount, source = 'mysteryBox', targetPlayer = null) {
         const playerName = this.getPlayerName(player);
         const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
-        const energySpan = `<span class="energy-value-text">${amount}</span>`;
-        const actionSpan2 = `<span class="action-text"> 点积分</span>`;
+        const energySpan = `<span class="energy-value-text">${amount} ${energyIconSvg()}</span>`;
 
         let actionSpan1 = `<span class="action-text"> 获得 </span>`;
-        if (source === 'kill') {
+        if (source === 'kill' || source === 'droneBeat') {
             const hasTarget = targetPlayer !== undefined && targetPlayer !== null;
             const targetName = hasTarget ? this.getPlayerName(targetPlayer) : '对手';
             const targetSpan = hasTarget ? `<span class="player-text player-${targetPlayer}">${targetName}</span>` : `<span class="action-text"> 对手 </span>`;
-            actionSpan1 = `<span class="beat-text"> 击败 </span>${targetSpan}<span class="action-text">！获得 </span>`;
+            const beatLead = source === 'droneBeat'
+                ? `<span class="action-text"> 操控 </span><span class="skill-name-text">[${itemNameOf('drone')}]</span><span class="beat-text"> 击败 </span>`
+                : `<span class="beat-text"> 击败 </span>`;
+            actionSpan1 = `${beatLead}${targetSpan}<span class="action-text">！获得 </span>`;
         } else if (source === 'mysteryBox') {
             actionSpan1 = `<span class="action-text"> 使用了 </span><span class="skill-name-text">[${itemNameOf('mysteryBox')}]</span><span class="action-text">，获得 </span>`;
         } else if (source === 'drone') {
             actionSpan1 = `<span class="action-text"> 击落了 </span><span class="skill-name-text">[${itemNameOf('drone')}]</span><span class="action-text">，获得 </span>`;
         }
 
-        return `${playerSpan}${actionSpan1}${energySpan}${actionSpan2}`;
+        return `${playerSpan}${actionSpan1}${energySpan}`;
     }
 
     // 无人机：被操控前进
@@ -763,7 +769,7 @@ class GameInfo {
             ? `<span class="player-text player-${targetPlayer}">${targetName}</span>`
             : `<span class="action-text"> 对手 </span>`;
         const energySpan = reward > 0
-            ? `<span class="action-text">！获得 </span><span class="energy-value-text">${reward}</span><span class="action-text"> 点积分</span>`
+            ? `<span class="action-text">！获得 </span><span class="energy-value-text">${reward} ${energyIconSvg()}</span>`
             : '';
 
         return `${playerSpan}<span class="beat-text"> 碰撞 </span>${targetSpan}${energySpan}`;
@@ -867,11 +873,11 @@ class GameInfo {
     }
 
     // 便捷方法：添加棋子击败信息
-    addChessBeat(player, targetPlayer, targetChess, skipSync = false, isRemoteDiceMove = false, energy = null) {
+    addChessBeat(player, targetPlayer, targetChess, skipSync = false, isRemoteDiceMove = false, energy = null, drone = false) {
         this.addMessage({
             type: 'chess_beat',
             player: player,
-            data: { targetPlayer, targetChess, isRemoteDiceMove, energy }
+            data: { targetPlayer, targetChess, isRemoteDiceMove, energy, drone }
         }, skipSync);
     }
 
