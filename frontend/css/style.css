@@ -5127,6 +5127,10 @@ use[href="#checkmark"] {
 }
 
 .footer-feedback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
     opacity: 0.8;
 }
 
@@ -5159,9 +5163,42 @@ use[href="#checkmark"] {
     letter-spacing: 0.05em;
     user-select: all;
 }
-.qq-group-number{
-    user-select: all;
+/* 小红书 / QQ群入口：彩色徽标，尺寸与行内文字居中对齐 */
+.index-footer .xhs-link,
+.index-footer .qq-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1;
+    transition: transform 0.3s ease;
 }
+
+.index-footer .xhs-link svg,
+.index-footer .qq-link svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+    align-self: center;
+}
+
+.index-footer .xhs-link .xhs-badge {
+    fill: #f2687b;
+}
+
+.index-footer .qq-link .qq-badge {
+    fill: var(--task-blue);
+}
+
+.index-footer .xhs-link .xhs-mark,
+.index-footer .qq-link .qq-mark {
+    fill: var(--white);
+}
+
+.index-footer .xhs-link:hover,
+.index-footer .qq-link:hover {
+    transform: scale(1.08);
+}
+
 .index-footer .heart {
     display: inline-flex;
     align-items: center;

@@ -1,4 +1,4 @@
-﻿﻿import { gameState } from './gameState.js';
+﻿﻿﻿import { gameState } from './gameState.js';
 import { progressDisplay } from './progressDisplay.js';
 import { defeatCountDisplay } from './defeatCountDisplay.js';
 import { DICE_SYMBOLS } from './utils.js';
