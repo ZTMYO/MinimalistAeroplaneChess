@@ -11,7 +11,7 @@ const SCORE = {
     beat: 500,          // 击败，另按对手损失加成
     jump: 300,
     fly: 300,
-    collision: 550,     // 欢乐模式踩敌人换步数
+    collision: 550,     // 欢乐模式踩对手换步数
     takeoff: 120,
     bounceWithBeat: 400,
     bounce: 20,
@@ -231,12 +231,13 @@ function onTrackCount(state, player) {
     return state.players[player].chesses.filter((chess) => !chess.finished && chess.pos >= 0 && chess.pos < RUNWAY_START).length;
 }
 
-function legalTrapCells(state) {
+function legalTrapCells(state, player) {
     const out = [];
     for (let cell = 1; cell <= RING_LEN; cell++) {
         if (state.drone && state.drone.cell === cell) continue;
         let occupied = false;
         for (const id of state.order) {
+            if (id === player) continue;
             for (const chess of state.players[id].chesses) {
                 if (chess.finished || chess.pos < 0) continue;
                 if (cellOf(id, chess.pos) === cell) {
@@ -252,7 +253,7 @@ function legalTrapCells(state) {
 }
 
 function trapPlacementCell(state, player, { requireTarget = false, minTargetProgress = 0 } = {}) {
-    const legal = legalTrapCells(state);
+    const legal = legalTrapCells(state, player);
     if (!legal.length) return null;
     const legalSet = new Set(legal);
     const ranked = state.order

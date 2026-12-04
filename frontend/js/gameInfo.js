@@ -251,6 +251,9 @@ class GameInfo {
                     // 弹框用「投放」，战报仍统一写「使用了」
                     const playerName = this.getPlayerName(player);
                     notificationText = `<span class="player-text player-${player}">${playerName}</span><span class="action-text"> 投放了 </span><span class="skill-name-text">[${itemNameOf('drone')}]</span>`;
+                } else if (messageData.data.skillName === itemNameOf('trap')) {
+                    const playerName = this.getPlayerName(player);
+                    notificationText = `<span class="player-text player-${player}">${playerName}</span><span class="action-text"> 布置了 </span><span class="skill-name-text">[${itemNameOf('trap')}]</span>`;
                 } else if (!isNonLocal && messageData.data.skillName !== itemNameOf('remote-dice') && messageData.data.skillName !== itemNameOf('polyhedral-dice')) {
                     // 其他道具只对非本地玩家提示
                     notificationText = '';
@@ -639,7 +642,9 @@ class GameInfo {
     formatSkillUsage(player, data) {
         const playerName = this.getPlayerName(player);
         const playerSpan = `<span class="player-text player-${player}">${playerName}</span>`;
-        const skillSpan = `<span class="action-text"> 使用了 </span>`;
+        const skillSpan = data.skillName === itemNameOf('trap')
+            ? `<span class="action-text"> 布置了 </span>`
+            : `<span class="action-text"> 使用了 </span>`;
         const skillNameSpan = `<span class="skill-name-text">[${data.skillName}]</span>`;
 
         return `${playerSpan}${skillSpan}${skillNameSpan}`;

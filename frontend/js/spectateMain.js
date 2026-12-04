@@ -83,6 +83,7 @@ class FlyingChessGame extends FlyingChessGameBase {
         document.querySelectorAll('button').forEach(btn => {
             // 主题切换按钮无 id，且在 info-header / 页脚动态挂载，观战者本地偏好照旧可用
             if (btn.classList.contains('theme-toggle')) return;
+            if (btn.hasAttribute('data-rules-toggle')) return;
             if (btn.id !== 'returnHome' && btn.id !== 'panelSwitchBtn' && btn.id !== 'showRules' && btn.id !== 'toggleAudio' && btn.id !== 'rules-close' && btn.id !== 'settlement-close' && btn.id !== 'new-game-btn' && btn.id !== 'data-analysis-btn') {
                 btn.disabled = true;
             }

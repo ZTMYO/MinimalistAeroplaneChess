@@ -675,7 +675,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             await playFinish(event);
             break;
         case 'beat':
-            gameState.recordRevengeKill(event.player, event.targetPlayer, event.chess);
+            gameState.recordRevengeKill(event.player, event.targetPlayer, event.chess, Boolean(event.trap));
             if (currentMoveChess && currentMoveChess.player === event.player) {
                 gameState.recordOrioleKill(event.player, event.targetPlayer, event.chess);
                 gameState.recordBeatenBy(event.targetPlayer, event.player, currentMoveChess.chess);

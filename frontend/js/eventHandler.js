@@ -10,6 +10,7 @@ import { resetTitlesViews } from './titlesGallery.js';
 import { aiTurnTrigger } from './aiTurnTrigger.js';
 import { sanitizeUserText } from './contentModeration.js';
 import { debugSetDice, debugMoveChess, debugSetEnergy } from './debugTools.js';
+import { cellOf, RING_LEN } from '../../shared/engine.mjs';
 
 class EventHandler {
     constructor() {
@@ -499,7 +500,21 @@ class EventHandler {
     // 处理棋子点击
     async handleChessClick(player, chessIndex, event) {
         try {
-            if (window.gameInstance?.isTrapMode) return;
+            if (window.gameInstance?.isTrapMode) {
+                if (event) {
+                    event.stopPropagation();
+                    event.preventDefault();
+                }
+                const currentPlayer = gameState.getCurrentPlayer();
+                if (player !== currentPlayer) return;
+                const chess = gameState.playerChess[player] && gameState.playerChess[player][chessIndex];
+                if (!chess || chess.finished || chess.position < 0) return;
+                const cell = cellOf(player, chess.position);
+                if (Number.isInteger(cell) && cell >= 1 && cell <= RING_LEN) {
+                    window.gameInstance?.chessPiece?.handleTrapPlacement?.(cell);
+                }
+                return;
+            }
             // 只有在event存在时才调用stopPropagation
             if (event) {
                 event.stopPropagation();

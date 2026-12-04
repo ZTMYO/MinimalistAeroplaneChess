@@ -530,10 +530,10 @@ class GameState {
     }
 
     // 以牙还牙：在自己这一手里踩掉刚才把我踩回家的那颗棋子
-    recordRevengeKill(beater, victim, victimChess) {
+    recordRevengeKill(beater, victim, victimChess, allowUnarmed = false) {
         const revenge = this.titleStats.revenge;
         const pending = revenge ? revenge[beater] : null;
-        if (!pending || !pending.armed) return;
+        if (!pending || (!pending.armed && !allowUnarmed)) return;
         if (pending.attacker !== victim || pending.chess !== victimChess) return;
         revenge[beater] = null;
         this.titleStats.revengeKills[beater] += 1;

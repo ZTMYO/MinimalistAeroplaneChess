@@ -45,9 +45,11 @@ class UIUpdater {
     legalTrapCells() {
         const state = engineAdapter.state;
         if (!state) return [];
+        const currentPlayer = state.currentPlayer;
         const out = [];
-        const hasPiece = (cell) => {
+        const hasOtherPiece = (cell) => {
             for (const id of state.order) {
+                if (id === currentPlayer) continue;
                 for (const chess of state.players[id].chesses) {
                     if (chess.finished || chess.pos < 0) continue;
                     if (cellOf(id, chess.pos) === cell) return true;
@@ -57,7 +59,7 @@ class UIUpdater {
         };
         for (let cell = 1; cell <= RING_LEN; cell++) {
             if (state.drone && state.drone.cell === cell) continue;
-            if (hasPiece(cell)) continue;
+            if (hasOtherPiece(cell)) continue;
             out.push(cell);
         }
         return out;

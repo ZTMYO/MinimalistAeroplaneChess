@@ -71,7 +71,7 @@ export const ITEMS = [
     {
         id: 'trap',
         name: '陷阱',
-        cost: 40,
+        cost: 50,
         usageKey: 'trap',
         code: 7,
         order: 6,

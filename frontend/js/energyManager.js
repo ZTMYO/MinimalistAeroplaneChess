@@ -45,9 +45,9 @@ class EnergyManager {
         const hintEl = document.querySelector('.skill-energy-hint');
         if (!hintEl) return;
         if (typeof gameState?.isHappyMode === 'function' && gameState.isHappyMode()) {
-            hintEl.textContent = '碰撞敌人来获取积分';
+            hintEl.textContent = '碰撞对手来获取积分';
         } else {
-            hintEl.textContent = '击败玩家来获取积分';
+            hintEl.textContent = '击败对手来获取积分';
         }
     }
 

@@ -200,7 +200,7 @@ function stackAtCell(state, cell) {
 }
 
 /**
- * 某格上带护盾的敌方棋子：护盾对敌人等同[叠子]，但只挡别人、不挡自己人。
+ * 某格上带护盾的敌方棋子：护盾对对手等同[叠子]，但只挡别人、不挡自己人。
  * 只有一颗棋子能带盾，因此返回的就是那颗棋子。
  */
 function shieldAtCell(state, cell, byPlayer) {
@@ -397,7 +397,7 @@ function destroyDrone(state, player, cell, events) {
 }
 
 function beatAtCell(state, cell, byPlayer, events, { allowCross = false } = {}) {
-    // 欢乐模式没有击败：落在敌人格上走 happyCollision（奖励前进），不做任何送人回基地
+    // 欢乐模式没有击败：落在对手格上走 happyCollision（奖励前进），不做任何送人回基地
     if (state.happy) return null;
     // 任意玩家停在无人机格都会击落它
     destroyDrone(state, byPlayer, cell, events);
@@ -704,6 +704,8 @@ function resolveMove(state, player, index, events) {
         return;
     }
 
+    if (!state.happy && triggerTrapAt(state, player, index, cellOf(player, chess.pos), events)) return;
+
     if (stackCrash) {
         // 被撞回家的每颗棋子都按击败结算给撞的人加分（落点要在送回基地之前量）。
         // 遥控骰子撞的同样不给分，和单颗击败一致；累计值另记一份未截断的 reward 供显示
@@ -812,6 +814,16 @@ function jump(state, player, index, targetRel, events) {
         return;
     }
 
+    const targetTrapped = !state.happy && trapsAtCell(state, targetCell).some((trap) => trap.owner !== player);
+    if (targetTrapped) {
+        beatAtCell(state, fromCell, player, events);
+        events.push({ type: 'jump', player, chess: index, from: fromRel, to: targetRel, path: [fromRel, targetRel] });
+        chess.pos = targetRel;
+        state.players[player].totalDistance += targetRel - fromRel;
+        triggerTrapAt(state, player, index, targetCell, events);
+        return;
+    }
+
     const targetStack = stackAtCell(state, targetCell);
     if (targetStack && targetStack.player !== player) {
         events.push({ type: 'blocked', reason: 'jump-target-stack', player, chess: index, cell: targetCell, targetPlayer: targetStack.player });
@@ -844,6 +856,14 @@ function fly(state, player, index, targetRel, events) {
         const crossStack = opponentStackAtCross(state, player);
         if (crossStack) {
             events.push({ type: 'blocked', reason: 'cross-stack', player, chess: index, cell: crossCellOf(player), targetPlayer: crossStack.player });
+            return;
+        }
+        const targetTrapped = trapsAtCell(state, targetCell).some((trap) => trap.owner !== player);
+        if (targetTrapped) {
+            events.push({ type: 'fly', player, chess: index, from: fromRel, to: targetRel, path: [fromRel, targetRel] });
+            chess.pos = targetRel;
+            state.players[player].totalDistance += targetRel - fromRel;
+            triggerTrapAt(state, player, index, targetCell, events);
             return;
         }
         const targetStack = stackAtCell(state, targetCell);
@@ -1240,7 +1260,7 @@ export function apply(state, playerId, action, rng = Math.random) {
         }
         const cell = Number(action.cell);
         if (!Number.isInteger(cell) || cell < 1 || cell > RING_LEN) throw new Error('陷阱落点无效');
-        if (cellOccupied(next, cell)) throw new Error('该格已有棋子');
+        if (enemyAtCell(next, cell, playerId)) throw new Error('该格已有其他玩家的棋子');
         if (next.drone && next.drone.cell === cell) throw new Error('该格已有无人机');
         deployTrap(next, playerId, cell, events);
         return { state: next, events };
