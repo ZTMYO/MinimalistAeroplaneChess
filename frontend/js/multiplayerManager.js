@@ -1,11 +1,12 @@
 import { reconnectManager } from './reconnectManager.js';
 import { nicknameGenerator } from './nicknameGenerator.js';
 import { modeStats } from './statsStore.js';
-import { ITEMS_IN_ORDER, normalizeEnabledItems } from '../../shared/items.mjs';
-import { itemIconSvg } from './itemCatalog.js';
 
 // 本地乐观改动（AI 名单）最多压这么久：服务端一直没回声就别再挡着权威名单
 const AI_OP_TTL_MS = 4000;
+
+// 积分上限为默认 100 时，初始积分沿用原来的六档
+const ENERGY_PRESET_STEPS = [0, 15, 30, 50, 70, 100];
 
 class MultiplayerManager {
     constructor() {
@@ -435,6 +436,49 @@ class MultiplayerManager {
                     // 立即更新房间信息显示
                     this.updateRoomInfo();
                 }
+            });
+        }
+
+        // 起手积分滑块事件（道具模式下的可选开局积分，0 到上限每 50 一档）
+        const initialEnergySlider = document.getElementById('onlineInitialEnergySlider');
+        if (initialEnergySlider) {
+            initialEnergySlider.addEventListener('input', (e) => {
+                const capSlider = document.getElementById('onlineMaxEnergySlider');
+                const cap = Number(capSlider?.value) || 100;
+                const raw = Number(e.target.value) || 0;
+                // 上限 100 时滑块是六档索引，调高后才是积分值
+                const picked = e.target.step === '1' ? (ENERGY_PRESET_STEPS[raw] || 0) : raw;
+                const energy = Math.max(0, Math.min(cap, picked));
+                if (!this.isHost || !this.wsClient) return;
+
+                if (!this.currentRoom) this.currentRoom = { settings: {} };
+                if (!this.currentRoom.settings) this.currentRoom.settings = {};
+                this.currentRoom.settings.initialEnergy = energy;
+
+                this.wsClient.sendMessage('updateSettings', {
+                    settings: {
+                        initialEnergy: energy
+                    }
+                });
+            });
+        }
+
+        // 积分上限滑块事件（道具模式下的可选积分上限，100~500）
+        const maxEnergySlider = document.getElementById('onlineMaxEnergySlider');
+        if (maxEnergySlider) {
+            maxEnergySlider.addEventListener('input', (e) => {
+                const cap = Number(e.target.value) || 100;
+                if (!this.isHost || !this.wsClient) return;
+
+                if (!this.currentRoom) this.currentRoom = { settings: {} };
+                if (!this.currentRoom.settings) this.currentRoom.settings = {};
+                this.currentRoom.settings.maxEnergy = cap;
+
+                this.wsClient.sendMessage('updateSettings', {
+                    settings: {
+                        maxEnergy: cap
+                    }
+                });
             });
         }
 
@@ -1209,10 +1253,6 @@ class MultiplayerManager {
             skillModeCheckbox.checked = !!settings.skillMode;
         }
 
-        if (settings.enabledItems !== undefined) {
-            window.playerSetup?.setItemSelection?.('online', settings.enabledItems);
-        }
-
         const happyModeCheckbox = document.getElementById('happyModeCheckbox');
         if (happyModeCheckbox && settings.happyMode !== undefined) {
             happyModeCheckbox.checked = !!settings.happyMode;
@@ -1223,12 +1263,34 @@ class MultiplayerManager {
             this.updatePieceCountDisplay(pieceCount);
         }
 
-        // 积分与启用道具都收在「道具设置」弹窗里，房间设置回来只更新本地状态
-        window.playerSetup?.setEnergyConfig?.('online', {
-            initialEnergy: settings.initialEnergy,
-            maxEnergy: settings.maxEnergy
-        });
-        window.syncItemSettingsRows?.();
+        // 积分上限滑块：按房间设置回到对应值（100~500）
+        const maxEnergySlider = document.getElementById('onlineMaxEnergySlider');
+        const cap = Math.max(100, Math.min(500, Number(settings.maxEnergy) || Number(maxEnergySlider?.value) || 100));
+        if (maxEnergySlider) maxEnergySlider.value = String(cap);
+        // 起手积分滑块：档位跟随上限（0 到上限每 50 一档）
+        const energySlider = document.getElementById('onlineInitialEnergySlider');
+        if (energySlider) {
+            const energy = Number(settings.initialEnergy) || 0;
+            if (cap <= ENERGY_PRESET_STEPS[ENERGY_PRESET_STEPS.length - 1]) {
+                // 上限还是 100：沿用原来的六档索引
+                energySlider.step = '1';
+                energySlider.min = '0';
+                energySlider.max = String(ENERGY_PRESET_STEPS.length - 1);
+                let best = 0;
+                ENERGY_PRESET_STEPS.forEach((step, index) => {
+                    if (Math.abs(step - energy) < Math.abs(ENERGY_PRESET_STEPS[best] - energy)) best = index;
+                });
+                energySlider.value = String(best);
+            } else {
+                // 上限被调高：0 到上限每 50 一档
+                energySlider.step = '50';
+                energySlider.min = '0';
+                energySlider.max = String(cap);
+                const snapped = Math.round(energy / 50) * 50;
+                energySlider.value = String(Math.max(0, Math.min(cap, snapped)));
+            }
+        }
+        window.syncInitialEnergySliders?.();
     }
 
     handleWebSocketMessage(data) {
@@ -2998,29 +3060,6 @@ class MultiplayerManager {
             }
         }
 
-        // 房间信息里补上开局积分与本局道具（房主与成员都显示）
-        const roomInfoExtra = document.getElementById('roomInfoExtra');
-        if (roomInfoExtra) {
-            const roomSettings = (this.currentRoom && this.currentRoom.settings) || {};
-            const showExtra = roomSettings.skillMode === true;
-            roomInfoExtra.style.display = showExtra ? 'flex' : 'none';
-            if (showExtra) {
-                const maxEnergy = Math.max(100, Math.min(500, Number(roomSettings.maxEnergy) || 100));
-                const initialEnergy = Math.max(0, Math.min(maxEnergy, Number(roomSettings.initialEnergy) || 0));
-                const energyInfo = document.getElementById('roomEnergyInfo');
-                if (energyInfo) energyInfo.textContent = `初始积分：${initialEnergy}/${maxEnergy}`;
-
-                const icons = document.getElementById('roomItemIcons');
-                if (icons) {
-                    const enabled = new Set(normalizeEnabledItems(roomSettings.enabledItems));
-                    icons.innerHTML = ITEMS_IN_ORDER
-                        .filter((item) => enabled.has(item.id))
-                        .map((item) => `<span class="room-item-icon" title="${item.name}">${itemIconSvg(item.id)}</span>`)
-                        .join('');
-                }
-            }
-        }
-
         this.updateConfigHeaderTitle();
     }
 
@@ -3448,28 +3487,6 @@ class MultiplayerManager {
         // 更新准备按钮和等待文字
         this.updatePlayerReadyButton();
         this.updateWaitingForHostText();
-    }
-
-    /* 房主在「道具设置」弹窗里确认后统一上报：初始积分、积分上限与启用道具 */
-    applyItemSettings({ initialEnergy, maxEnergy, enabledItems } = {}) {
-        if (!this.isHost || !this.wsClient) return;
-        if (!Array.isArray(enabledItems) || !enabledItems.length) return;
-        if (!this.currentRoom) {
-            this.currentRoom = { settings: {} };
-        }
-        if (!this.currentRoom.settings) {
-            this.currentRoom.settings = {};
-        }
-        this.currentRoom.settings.initialEnergy = initialEnergy;
-        this.currentRoom.settings.maxEnergy = maxEnergy;
-        this.currentRoom.settings.enabledItems = enabledItems;
-        this.wsClient.sendMessage('updateSettings', {
-            settings: {
-                initialEnergy,
-                maxEnergy,
-                enabledItems
-            }
-        });
     }
 
     // 设置棋子数量
@@ -4110,12 +4127,14 @@ class MultiplayerManager {
         if (skillBox) settings.skillMode = skillBox.checked;
         const happyBox = document.getElementById('happyModeCheckbox');
         if (happyBox) settings.happyMode = happyBox.checked;
-        const onlineEnergy = window.playerSetup?.getEnergyConfig?.('online') || { initialEnergy: 0, maxEnergy: 100 };
-        settings.maxEnergy = onlineEnergy.maxEnergy;
-        settings.initialEnergy = Math.max(0, Math.min(onlineEnergy.maxEnergy, onlineEnergy.initialEnergy));
-        const onlineEnabledItems = window.playerSetup?.getItemSelection?.('online');
-        if (Array.isArray(onlineEnabledItems) && onlineEnabledItems.length) {
-            settings.enabledItems = onlineEnabledItems;
+        const maxEnergySlider = document.getElementById('onlineMaxEnergySlider');
+        const cap = Number(maxEnergySlider?.value) || 100;
+        if (maxEnergySlider) settings.maxEnergy = cap;
+        const energySlider = document.getElementById('onlineInitialEnergySlider');
+        if (energySlider) {
+            const raw = Number(energySlider.value) || 0;
+            const picked = energySlider.step === '1' ? (ENERGY_PRESET_STEPS[raw] || 0) : raw;
+            settings.initialEnergy = Math.max(0, Math.min(cap, picked));
         }
 
         // 使用sendMessage方法而不是直接调用send
@@ -4374,10 +4393,6 @@ class MultiplayerManager {
         }
         // 标记正在离开房间，避免触发重连和显示状态
         this.isLeavingRoom = true;
-
-        window.playerSetup?.hideItemSettingsModal?.();
-        const modeRulesModal = document.getElementById('modeRulesModal');
-        if (modeRulesModal) modeRulesModal.style.display = 'none';
 
         this.disableRoomBackGuard();
 

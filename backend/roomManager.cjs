@@ -17,7 +17,6 @@ const WebSocket = require('ws');
 const ROOM_CHAT_MAX_MESSAGES = 50;
 // 对局内聊天的回放缓冲上限，玩家刷新/重连时据此补回面板内容
 const GAME_CHAT_HISTORY_MAX = 50;
-const MAX_ENABLED_ITEMS = 4;
 
 const ROOM_LIFECYCLE = {
   // 房间空置（无在线人类玩家）后保留多久再销毁；可用环境变量覆盖，便于测试
@@ -75,7 +74,7 @@ class GameSession {
     this.initialEnergy = initialEnergy;
     // 道具模式的积分上限（房主在房间里选的 100~500），0 表示用引擎默认值
     this.maxEnergy = maxEnergy;
-    // 本局启用的道具集合；null 表示未配置（引擎按默认前 4 个处理）
+    // 本局启用的道具集合；null 表示未配置（引擎按默认全开处理）
     this.enabledItems = Array.isArray(enabledItems) && enabledItems.length ? [...enabledItems] : null;
     this.audioLoadedPlayers = new Set();
     this.aiTakeoverPlayers = new Set();
@@ -330,7 +329,7 @@ class Room {
       const raw = settings.enabledItems;
       if (Array.isArray(raw)) {
         const unique = [...new Set(raw.map((id) => String(id == null ? '' : id).trim()).filter(Boolean))];
-        next.enabledItems = unique.length ? unique.slice(0, MAX_ENABLED_ITEMS) : null;
+        next.enabledItems = unique.length ? unique : null;
       } else {
         next.enabledItems = null;
       }

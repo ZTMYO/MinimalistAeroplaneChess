@@ -1934,6 +1934,12 @@ body {
     visibility: hidden;
 }
 
+/* 传送清场期间连同陷阱标记与触发层一起隐去 */
+#board-svg.teleport-focus #trapLayer,
+#board-svg.teleport-focus #trapFxLayer {
+    visibility: hidden;
+}
+
 #board-svg.teleport-focus use[href="#chess"].teleport-spotlight {
     filter: drop-shadow(0 0 3px var(--white));
 }

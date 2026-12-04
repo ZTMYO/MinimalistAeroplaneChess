@@ -409,6 +409,12 @@ async function openTeleportVeil(chessElement) {
         }
     }
 
+    // 无人机不是玩家棋子：棋子传送时一起隐去；无人机自己传送时保留作主角
+    const droneElement = document.getElementById('dronePiece');
+    if (droneElement && droneElement !== chessElement) {
+        droneElement.classList.add('teleport-dimmed');
+    }
+
     // 等波纹铺满（最后一格还要走完自己的过渡）
     await sleep(step * TELEPORT_WAVE_STEP_MS + 200);
     return board;
