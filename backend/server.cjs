@@ -201,6 +201,52 @@ function attachTiming(snapshot, gameData) {
   return snapshot;
 }
 
+/** 玩家只能看到自己的陷阱；非所有者的部署事件不带格子 */
+function snapshotForViewer(snapshot, viewerColor = null) {
+  if (viewerColor === null || viewerColor === undefined) return snapshot;
+  return {
+    ...snapshot,
+    traps: Array.isArray(snapshot.traps) ? snapshot.traps.filter((trap) => trap.owner === viewerColor) : [],
+    events: (snapshot.events || []).map((event) => (
+      event.type === 'trap_deploy' && event.player !== viewerColor
+        ? { ...event, cell: null, replaced: null, hidden: true }
+        : event
+    ))
+  };
+}
+
+function redactGameInfoEvents(events, viewerColor = null) {
+  if (viewerColor === null || viewerColor === undefined || !Array.isArray(events)) return events || [];
+  return events.map((event) => (
+    event.type === 'trap_deploy' && event.player !== viewerColor
+      ? { ...event, cell: null, replaced: null, hidden: true }
+      : event
+  ));
+}
+
+function broadcastGameSnapshot(gameSession, snapshot) {
+  const base = attachTiming(snapshot, gameSession.gameData);
+  gameSession.players.forEach((player) => {
+    if (!player || player.isAI) return;
+    const mappedSessionId = roomManager.playerSessions.get(player.id);
+    if (mappedSessionId !== gameSession.gameSessionId) return;
+    const ws = roomManager.getPlayerConnection(player.id);
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(snapshotForViewer(base, player.color)));
+    }
+  });
+  if (gameSession.spectators) {
+    gameSession.spectators.forEach((spectatorId) => {
+      if (gameSession.players.has(spectatorId)) return;
+      const roomCode = roomManager.playerSpectatingRooms.get(spectatorId);
+      const room = roomCode ? roomManager.getRoom(roomCode) : null;
+      if (!room || room.gameSessionId !== gameSession.gameSessionId) return;
+      const ws = roomManager.getPlayerConnection(spectatorId);
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(base));
+    });
+  }
+}
+
 /** 结束暂停：把这段暂停时长折算进去，思考窗口顺延，不因暂停而流失 */
 function accumulatePausedTime(gameData) {
   if (!gameData || !gameData.pausedAt) return;
@@ -253,7 +299,7 @@ async function startAuthoritySession(gameSession) {
   });
   authoritySessions.set(gameSession.gameSessionId, session);
   mirrorSnapshot(gameSession, session.snapshot());
-  gameSession.broadcast(attachTiming(session.snapshot(), gameSession.gameData));
+  broadcastGameSnapshot(gameSession, session.snapshot());
   console.log(`[权威棋面] 会话 ${gameSession.gameSessionId} 已接管，玩家颜色: ${colorList.join(',')}，种子 ${session.seed}`);
   return session;
 }
@@ -287,28 +333,30 @@ function handleSnapshotRequest(ws, playerId) {
   markGamePage(playerId);
   const session = getAuthoritySession(gameSession.gameSessionId);
   if (!session) return;
-  ws.send(JSON.stringify(attachTiming(session.snapshot(), gameSession.gameData)));
+  const viewerColor = gameSession.players.get(playerId)?.color || null;
+  ws.send(JSON.stringify(snapshotForViewer(attachTiming(session.snapshot(), gameSession.gameData), viewerColor)));
 }
 
 // 重连与观战都走同一条补发路径，保证新连上来的人立刻拿到权威棋面
-function sendSnapshotTo(ws, gameSessionId) {
+function sendSnapshotTo(ws, gameSessionId, viewerColor = null) {
   const session = getAuthoritySession(gameSessionId);
   if (!session || !ws || ws.readyState !== 1) return false;
   const gameSession = roomManager.getGameSession(gameSessionId);
-  ws.send(JSON.stringify(attachTiming(session.snapshot(), gameSession ? gameSession.gameData : {})));
+  const snapshot = attachTiming(session.snapshot(), gameSession ? gameSession.gameData : {});
+  ws.send(JSON.stringify(snapshotForViewer(snapshot, viewerColor)));
   return true;
 }
 
 // 页面刚加载完（刷新）时右侧面板是空的，这里把服务端留存的事件流与聊天补回去，
 // 客户端用同一套事件回放层静默重建战报；只是普通的断线重连则面板内容仍在，
 // 客户端不会请求历史，避免重复堆叠。
-function sendGameInfoHistoryTo(ws, gameSession) {
+function sendGameInfoHistoryTo(ws, gameSession, viewerColor = null) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   const session = getAuthoritySession(gameSession.gameSessionId);
   ws.send(JSON.stringify({
     type: 'gameInfoHistory',
     gameSessionId: gameSession.gameSessionId,
-    events: session ? session.eventLog : [],
+    events: redactGameInfoEvents(session ? session.eventLog : [], viewerColor),
     chat: gameSession.chatHistory || []
   }));
 }
@@ -368,7 +416,7 @@ function commitSnapshot(gameSession, snapshot) {
   if (!gameSession.gameData.gameOfficiallyStarted && hasGameProgress(snapshot)) {
     gameSession.gameData.gameOfficiallyStarted = true;
   }
-  gameSession.broadcast(attachTiming(snapshot, gameSession.gameData));
+  broadcastGameSnapshot(gameSession, snapshot);
   if (snapshot.gamePhase === 'ended' && gameSession.gameState === 'playing') {
     gameSession.gameState = 'finished';
   }
@@ -1592,7 +1640,7 @@ function handleSpectateRoom(ws, playerId, message) {
         isReconnect: true
       };
       ws.send(JSON.stringify(response));
-      sendSnapshotTo(ws, room.gameSessionId);
+      sendSnapshotTo(ws, room.gameSessionId, player ? player.color : null);
       console.log(`玩家 ${playerId} 已通过观战路径重连游戏`);
       return;
     }
@@ -2587,9 +2635,10 @@ function handleRejoinGameSession(ws, playerId, message) {
 
     // 仍然发送最新游戏数据给重连玩家
     ws.send(JSON.stringify({ type: 'gameSessionConnected', playerId, gameSessionId, gameSession: gameSession.toJSON() }));
-    sendSnapshotTo(ws, gameSessionId);
+    const viewerColor = gameSession.players.get(playerId)?.color || null;
+    sendSnapshotTo(ws, gameSessionId, viewerColor);
     if (message.needsHistory) {
-      sendGameInfoHistoryTo(ws, gameSession);
+      sendGameInfoHistoryTo(ws, gameSession, viewerColor);
     }
 
     return;
@@ -2685,9 +2734,10 @@ function handleRejoinGameSession(ws, playerId, message) {
     gameSession: gameSession.toJSON(),
     audioLoadedPlayers: Array.from(gameSession.audioLoadedPlayers) // 同步已加载玩家列表
   }));
-  sendSnapshotTo(ws, gameSessionId);
+  const viewerColor = gameSession.players.get(playerId)?.color || null;
+  sendSnapshotTo(ws, gameSessionId, viewerColor);
   if (message.needsHistory) {
-    sendGameInfoHistoryTo(ws, gameSession);
+    sendGameInfoHistoryTo(ws, gameSession, viewerColor);
   }
 
   // 如果所有人（包括重连者之前记录的状态）都已经加载完音频，

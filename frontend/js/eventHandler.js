@@ -174,6 +174,24 @@ class EventHandler {
             droneElement.dataset.bound = 'true';
             droneElement.addEventListener('click', (e) => this.handleDroneClick(e));
         }
+
+        const board = document.getElementById('board-svg');
+        if (board && board.dataset.trapBound !== 'true') {
+            board.dataset.trapBound = 'true';
+            board.addEventListener('click', (e) => this.handleTrapCellClick(e));
+        }
+    }
+
+    handleTrapCellClick(event) {
+        if (!window.gameInstance?.isTrapMode) return;
+        const target = event.target?.closest?.('use[data-cpos].trap-grid-highlight');
+        if (!target) return;
+        event.stopPropagation();
+        event.preventDefault();
+        const cell = window.gameInstance?.uiUpdater?.trapCellFromElement?.(target.dataset.cpos);
+        if (Number.isInteger(cell)) {
+            window.gameInstance?.chessPiece?.handleTrapPlacement?.(cell);
+        }
     }
 
     // 点击无人机：和点自己的棋子一样，用本回合的点数带着它走
@@ -182,6 +200,7 @@ class EventHandler {
             event?.stopPropagation();
             if (gameState.getIsAITakeover() || gameState.getIsPaused()) return;
             if (window.gameInstance?.isShieldMode) return;
+            if (window.gameInstance?.isTrapMode) return;
             if (!Number.isInteger(gameState.droneCell)) return;
 
             const currentPlayer = gameState.getCurrentPlayer();
@@ -245,6 +264,17 @@ class EventHandler {
                 gameState.setDiceValue(0);
                 if (window.gameInstance.skillManager) {
                     window.gameInstance.skillManager.showNotification('已取消传送门');
+                }
+                return;
+            }
+
+            // 检查是否在陷阱模式，如果是则取消陷阱
+            if (window.gameInstance && window.gameInstance.isTrapMode) {
+                window.gameInstance.skillManager?.exitTrapMode({ notifyServer: true });
+                gameState.setGamePhase('rolling');
+                gameState.setDiceValue(0);
+                if (window.gameInstance.skillManager) {
+                    window.gameInstance.skillManager.showNotification('已取消陷阱');
                 }
                 return;
             }
@@ -469,6 +499,7 @@ class EventHandler {
     // 处理棋子点击
     async handleChessClick(player, chessIndex, event) {
         try {
+            if (window.gameInstance?.isTrapMode) return;
             // 只有在event存在时才调用stopPropagation
             if (event) {
                 event.stopPropagation();

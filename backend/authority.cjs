@@ -9,13 +9,13 @@
 
 const enginePromise = import('../shared/engine.mjs');
 
-const INTENT_TYPES = new Set(['roll', 'move', 'skip', 'teleport', 'shield', 'drone', 'item', 'debug']);
+const INTENT_TYPES = new Set(['roll', 'move', 'skip', 'teleport', 'shield', 'drone', 'trap', 'item', 'debug']);
 
 /** 道具骰子允许的点数上限：普通掷骰仍由服务端自己摇，客户端只有道具才能指定点数 */
 const ITEM_DICE_MAX = { 'remote-dice': 6, 'polyhedral-dice': 12 };
 
 /** 需要先激活的道具：遥控骰子等选点、传送门等选子，都不是一次动作能完成的 */
-const ITEM_ACTIVATIONS = new Set(['remote-dice', 'teleport', 'shield', 'mysteryBox', 'drone']);
+const ITEM_ACTIVATIONS = new Set(['remote-dice', 'teleport', 'shield', 'mysteryBox', 'drone', 'trap']);
 
 /** 只把白名单字段交给引擎，其余一律丢弃 */
 function sanitizeIntent(intent) {
@@ -28,6 +28,8 @@ function sanitizeIntent(intent) {
             return { type: 'shield', chessIndex: Number(intent.chessIndex) };
         case 'drone':
             return { type: 'drone' };
+        case 'trap':
+            return { type: 'trap', cell: Number(intent.cell) };
         case 'skip':
             return { type: 'skip', reason: intent.reason === 'mysteryBox' ? 'mysteryBox' : null };
         case 'roll': {
@@ -259,6 +261,13 @@ class AuthoritySession {
             const cur = this.state;
             if (!cur || cur.phase === 'ended') break;
             if (cur.phase !== 'rolling' && cur.phase !== 'selecting') break;
+
+            if (cur.pendingItem?.item === 'trap') {
+                const cancelled = this.applyIntent(cur.currentPlayer, { type: 'item', item: null }, rng);
+                if (!cancelled.ok) break;
+                results.push(cancelled);
+                continue;
+            }
 
             let intent;
             if (cur.phase === 'rolling') {

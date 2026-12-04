@@ -2003,6 +2003,7 @@ class MultiplayerGameManager {
             maxBeatsInMove: { ...gs.titleStats.maxBeatsInMove },
             maxCollideInMove: { ...gs.titleStats.maxCollideInMove },
             bounceSteps: { ...gs.titleStats.bounceSteps },
+            trapHits: { ...gs.titleStats.trapHits },
             // 道具模式称号数据
             maxTeleportDistance: { ...gs.titleStats.maxTeleportDistance },
             maxMoveDistance: { ...gs.titleStats.maxMoveDistance },
@@ -2055,6 +2056,7 @@ class MultiplayerGameManager {
         if (titleStats.maxBeatsInMove) gs.titleStats.maxBeatsInMove = titleStats.maxBeatsInMove;
         if (titleStats.maxCollideInMove) gs.titleStats.maxCollideInMove = titleStats.maxCollideInMove;
         if (titleStats.bounceSteps) gs.titleStats.bounceSteps = titleStats.bounceSteps;
+        if (titleStats.trapHits) gs.titleStats.trapHits = titleStats.trapHits;
         if (titleStats.maxTeleportDistance) gs.titleStats.maxTeleportDistance = titleStats.maxTeleportDistance;
         if (titleStats.maxMoveDistance) gs.titleStats.maxMoveDistance = titleStats.maxMoveDistance;
         if (titleStats.mysteryBoxMax) gs.titleStats.mysteryBoxMax = titleStats.mysteryBoxMax;

@@ -91,11 +91,14 @@ class EngineAdapter {
     }
 
     /** 读档 / 接管现有棋面：按前端已有位置重建引擎状态 */
-    hydrate({ playerChess, currentPlayer = 1, happy = false, skillMode = false, players = PLAYERS, enabledItems = null, droneCell = null } = {}) {
+    hydrate({ playerChess, currentPlayer = 1, happy = false, skillMode = false, players = PLAYERS, enabledItems = null, droneCell = null, traps = null } = {}) {
         const sample = playerChess && playerChess[players[0]];
         const piecesPerPlayer = sample ? sample.length : 4;
         this.reset({ players, piecesPerPlayer, happy, skillMode, enabledItems });
         this.state.drone = Number.isInteger(droneCell) ? { cell: droneCell } : null;
+        this.state.traps = Array.isArray(traps)
+            ? traps.map((trap) => ({ owner: Number(trap.owner), cell: Number(trap.cell), order: Number(trap.order) || 0 }))
+            : [];
 
         for (const id of players) {
             const source = playerChess[id] || [];
@@ -135,6 +138,7 @@ class EngineAdapter {
             // 本局启用的道具集合以服务端为准（老快照没这个字段时按默认前 4 个）
             enabledItems: snapshot.enabledItems,
             droneCell: snapshot.droneCell,
+            traps: Array.isArray(snapshot.traps) ? snapshot.traps : null,
             players
         });
 
@@ -264,6 +268,10 @@ class EngineAdapter {
     /** 无人机移动：点数照用本回合的骰子，沿主环前进 */
     drone() {
         return this._apply({ type: 'drone' });
+    }
+
+    trap(cell) {
+        return this._apply({ type: 'trap', cell });
     }
 
     skip(reason = null) {
@@ -412,6 +420,9 @@ class EngineAdapter {
         gameState.consecutiveSixes = state.consecutiveSixes;
         gameState.winner = state.winner;
         gameState.droneCell = state.drone ? state.drone.cell : null;
+        gameState.traps = Array.isArray(state.traps)
+            ? state.traps.map((trap) => ({ owner: trap.owner, cell: trap.cell, order: trap.order }))
+            : [];
         // 启用集合跟着权威状态走：道具面板与结算统计都读它
         if (typeof gameState.setEnabledItems === 'function') {
             gameState.setEnabledItems(state.enabledItems);

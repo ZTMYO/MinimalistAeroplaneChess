@@ -25,6 +25,8 @@ const EVENT_MS = {
     drone_down: 300,
     drone_own_hit: 200,
     drone_collide: 300,
+    trap_deploy: 350,
+    trap_trigger: 450,
 };
 
 /** 这一段事件流演完大约要多久（毫秒） */

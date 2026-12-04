@@ -3,6 +3,7 @@ import { progressDisplay } from './progressDisplay.js';
 import { defeatCountDisplay } from './defeatCountDisplay.js';
 import { DICE_SYMBOLS } from './utils.js';
 import { engineAdapter } from './engineAdapter.js';
+import { cellOf, RING_LEN } from '../../shared/engine.mjs';
 
 class UIUpdater {
     constructor() {
@@ -26,6 +27,57 @@ class UIUpdater {
 
     releaseDiceResult() {
         this._diceResultPin = null;
+    }
+
+    trapCellSelector(cell) {
+        if (cell === 51) return '[data-cpos="-3"]';
+        if (cell === 52) return '[data-cpos="-2"]';
+        return `[data-cpos="${cell}"]`;
+    }
+
+    trapCellFromElement(value) {
+        const raw = Number(value);
+        if (raw === -3) return 51;
+        if (raw === -2) return 52;
+        return raw;
+    }
+
+    legalTrapCells() {
+        const state = engineAdapter.state;
+        if (!state) return [];
+        const out = [];
+        const hasPiece = (cell) => {
+            for (const id of state.order) {
+                for (const chess of state.players[id].chesses) {
+                    if (chess.finished || chess.pos < 0) continue;
+                    if (cellOf(id, chess.pos) === cell) return true;
+                }
+            }
+            return false;
+        };
+        for (let cell = 1; cell <= RING_LEN; cell++) {
+            if (state.drone && state.drone.cell === cell) continue;
+            if (hasPiece(cell)) continue;
+            out.push(cell);
+        }
+        return out;
+    }
+
+    updateTrapHighlights() {
+        this.clearTrapHighlights();
+        if (!window.gameInstance?.isTrapMode) return;
+        const board = document.getElementById('board-svg');
+        board?.classList.add('trap-focus');
+        this.legalTrapCells().forEach((cell) => {
+            document.querySelectorAll(`#board-svg use${this.trapCellSelector(cell)}`)
+                .forEach((element) => element.classList.add('trap-grid-highlight'));
+        });
+    }
+
+    clearTrapHighlights() {
+        document.querySelectorAll('#board-svg use.trap-grid-highlight')
+            .forEach((element) => element.classList.remove('trap-grid-highlight'));
+        document.getElementById('board-svg')?.classList.remove('trap-focus');
     }
 
     // 更新UI界面
@@ -57,6 +109,10 @@ class UIUpdater {
         if (animation && typeof animation.syncDroneFromState === 'function') {
             animation.syncDroneFromState();
         }
+        if (animation && typeof animation.syncTrapsFromState === 'function') {
+            animation.syncTrapsFromState();
+        }
+        this.updateTrapHighlights();
 
         // 更新进度显示
         this.updateProgressDisplay();
@@ -100,6 +156,7 @@ class UIUpdater {
             { id: 'polyhedralDiceDisplay', name: '多面骰子' },
             { id: 'teleportIcon', name: '传送门图标' },
             { id: 'shieldIcon', name: '护盾图标' },
+            { id: 'trapModeIcon', name: '陷阱图标' },
             { id: 'mysteryBoxIcon', name: '盲盒图标' }
         ];
 

@@ -145,6 +145,9 @@ export function createState({
         pendingItem: null,
         // 中立无人机：场上最多一架，位置是主环上的绝对格号 1~52
         drone: null,
+        // 隐身陷阱：{ owner, cell, order }；同格允许多人叠加，order 决定先触发谁
+        traps: [],
+        trapOrder: 0,
         consecutiveSixes: 0,
         turn: 0,
         winner: null,
@@ -261,6 +264,10 @@ function cellOccupied(state, cell) {
     return false;
 }
 
+function trapAtCell(state, cell) {
+    return (state.traps || []).some((trap) => trap.cell === cell);
+}
+
 function ringBehind(cell, step) {
     return ((cell - 1 - step + RING_LEN * 2) % RING_LEN) + 1;
 }
@@ -281,6 +288,7 @@ export function planDroneDeployment(state, playerId) {
     const legal = [];
     for (let cell = 1; cell <= RING_LEN; cell++) {
         if (state.drone && state.drone.cell === cell) continue;
+        if (trapAtCell(state, cell)) continue;
         if (!cellOccupied(state, cell)) legal.push(cell);
     }
     const legalSet = new Set(legal);
@@ -319,7 +327,8 @@ export function planDroneDeployment(state, playerId) {
 /** 无人机投放：优先定向，定向池空时全局随机 */
 function deployDrone(state, playerId, rng) {
     const { directed, global, legal } = planDroneDeployment(state, playerId);
-    const allRing = Array.from({ length: RING_LEN }, (_, index) => index + 1);
+    const allRing = Array.from({ length: RING_LEN }, (_, index) => index + 1)
+        .filter((cell) => !trapAtCell(state, cell));
     let pool;
     if (directed.length) pool = directed;
     else if (global.length) pool = global;
@@ -347,6 +356,7 @@ export function teleportSpots(state, playerId, from) {
         if (cellOccupied(state, cell)) continue;
         // 无人机占着格子就不算空位：传送门不能落到它头上白拿赏金
         if (state.drone && state.drone.cell === cell) continue;
+        if (trapAtCell(state, cell)) continue;
         spots.push({ to, distance: Math.abs(to - from) });
     }
     return spots.sort((a, b) => a.distance - b.distance);
@@ -616,6 +626,42 @@ function shieldCrash(state, player, index, target, events) {
     });
 }
 
+/** 同格陷阱按部署顺序排好；先部署的先生效 */
+function trapsAtCell(state, cell) {
+    return (state.traps || [])
+        .filter((trap) => trap.cell === cell)
+        .sort((a, b) => a.order - b.order);
+}
+
+/** 棋子踩中异方陷阱：移除陷阱 + 按普通击败结算（积分/击败/称号都走同一条线） */
+function triggerTrapAt(state, player, index, cell, events) {
+    const trap = trapsAtCell(state, cell).find((item) => item.owner !== player);
+    if (!trap) return false;
+    state.traps = state.traps.filter((item) => item !== trap);
+    events.push({ type: 'trap_trigger', player: trap.owner, targetPlayer: player, chess: index, cell, order: trap.order });
+    const victimPos = state.players[player].chesses[index].pos;
+    sendHome(state, player, index);
+    state.players[trap.owner].defeats += 1;
+    const isRemoteDice = state.diceItem === 'remote-dice';
+    const reward = isRemoteDice ? 0 : beatReward(state, victimPos);
+    const gain = isRemoteDice ? 0 : grantEnergy(state, trap.owner, reward);
+    events.push({ type: 'beat', player: trap.owner, targetPlayer: player, chess: index, cell, itemRoll: state.diceItem, reward, energy: gain, trap: true });
+    return true;
+}
+
+/** 无人机踩中陷阱：陷阱消失、无人机清除，赏金按击落无人机结算 */
+function triggerTrapForDrone(state, cell, events) {
+    const trap = trapsAtCell(state, cell)[0];
+    if (!trap) return false;
+    state.traps = state.traps.filter((item) => item !== trap);
+    state.drone = null;
+    events.push({ type: 'trap_trigger', player: trap.owner, targetPlayer: null, cell, order: trap.order, drone: true });
+    const reward = DRONE_BOUNTY;
+    const gain = grantEnergy(state, trap.owner, reward);
+    events.push({ type: 'drone_down', player: trap.owner, cell, reward, energy: gain, trap: true });
+    return true;
+}
+
 function resolveMove(state, player, index, events) {
     const chess = state.players[player].chesses[index];
     const dice = state.dice;
@@ -686,6 +732,7 @@ function resolveMove(state, player, index, events) {
             shieldCrash(state, player, index, landedShield, events);
             return;
         }
+        if (!state.happy && triggerTrapAt(state, player, index, cellOf(player, chess.pos), events)) return;
         if (state.happy) happyCollision(state, player, index, events);
         else beatAtCell(state, cellOf(player, chess.pos), player, events);
         return;
@@ -697,6 +744,8 @@ function resolveMove(state, player, index, events) {
         shieldCrash(state, player, index, landingShield, events);
         return;
     }
+
+    if (!state.happy && triggerTrapAt(state, player, index, cellOf(player, chess.pos), events)) return;
 
     // 欢乐模式整条落点链路（落点/跳子终点/飞棋终点逐个判碰撞 + 奖励步数 + 连锁）都由 happyCollision 走完
     if (state.happy) {
@@ -782,6 +831,7 @@ function jump(state, player, index, targetRel, events) {
     events.push({ type: 'jump', player, chess: index, from: fromRel, to: targetRel, path: [fromRel, targetRel] });
     chess.pos = targetRel;
     state.players[player].totalDistance += targetRel - fromRel;
+    if (!state.happy && triggerTrapAt(state, player, index, targetCell, events)) return;
     beatAtCell(state, targetCell, player, events);
 }
 
@@ -815,6 +865,7 @@ function fly(state, player, index, targetRel, events) {
     events.push({ type: 'fly', player, chess: index, from: fromRel, to: targetRel, path: [fromRel, targetRel] });
     chess.pos = targetRel;
     state.players[player].totalDistance += targetRel - fromRel;
+    if (!state.happy && triggerTrapAt(state, player, index, targetCell, events)) return;
 
     const cross = crossCellOf(player);
     // 交叉点是两两共用的（1/3、2/4），2 人局或 3 人局里对家可能根本不在局中
@@ -864,6 +915,7 @@ function chargeItem(state, player, item) {
         if (state.happy) throw new Error('欢乐模式不支持无人机');
         if (state.drone) throw new Error('场上已有无人机');
     }
+    if (item === 'trap' && state.happy) throw new Error('欢乐模式不支持陷阱');
     if ((state.energy[player] || 0) < cost) throw new Error(`积分不足：${item} 需要 ${cost}`);
     // 盲盒是落后方的翻盘手段，积分够高时禁止再摇
     if (item === 'mysteryBox' && (state.energy[player] || 0) >= MYSTERY_BOX_MAX) {
@@ -897,6 +949,17 @@ function activateItem(state, player, item, events, rng) {
 
     state.pendingItem = { player, item, cost };
     events.push({ type: 'item_activate', player, item, cost });
+}
+
+/** 陷阱选格：只允许主轨道空位；其他玩家的陷阱不挡格，允许叠格 */
+function deployTrap(state, player, cell, events) {
+    const old = (state.traps || []).find((trap) => trap.owner === player);
+    if (old) state.traps = state.traps.filter((trap) => trap !== old);
+    state.trapOrder = (state.trapOrder || 0) + 1;
+    state.traps.push({ owner: player, cell, order: state.trapOrder });
+    state.pendingItem = null;
+    events.push({ type: 'trap_deploy', player, cell, order: state.trapOrder, replaced: old ? old.cell : null });
+    endTurn(state, events);
 }
 
 /** 取消已激活的道具：预扣的积分原样退回，免得选不出落点时白花钱 */
@@ -962,6 +1025,7 @@ function resolveDroneMove(state, playerId, events, auto = false) {
     }
     state.drone.cell = cell;
     events.push({ type: 'drone_walk', player: playerId, from, to: cell, path, dice: state.dice, auto });
+    if (triggerTrapForDrone(state, cell, events)) return;
 
     // 中立无人机落地时把所有棋子都算被撞：自己的棋子也一样，只是不给积分
     const isRemoteDice = state.diceItem === 'remote-dice';
@@ -1169,6 +1233,19 @@ export function apply(state, playerId, action, rng = Math.random) {
         return { state: next, events };
     }
 
+    if (action.type === 'trap') {
+        requireTurnIn(next, playerId, ['rolling', 'selecting']);
+        if (next.pendingItem?.item !== 'trap' || next.pendingItem.player !== playerId) {
+            throw new Error('陷阱尚未激活');
+        }
+        const cell = Number(action.cell);
+        if (!Number.isInteger(cell) || cell < 1 || cell > RING_LEN) throw new Error('陷阱落点无效');
+        if (cellOccupied(next, cell)) throw new Error('该格已有棋子');
+        if (next.drone && next.drone.cell === cell) throw new Error('该格已有无人机');
+        deployTrap(next, playerId, cell, events);
+        return { state: next, events };
+    }
+
     if (action.type === 'teleport') {
         requireTurnIn(next, playerId, ['rolling', 'selecting']);
 
@@ -1182,6 +1259,7 @@ export function apply(state, playerId, action, rng = Math.random) {
             const free = [];
             for (let cell = 1; cell <= RING_LEN; cell++) {
                 if (cell === fromCell) continue;
+                if (trapAtCell(next, cell)) continue;
                 if (!cellOccupied(next, cell)) free.push(cell);
             }
             if (!free.length) throw new Error('没有可用的空位进行传送');
@@ -1189,6 +1267,10 @@ export function apply(state, playerId, action, rng = Math.random) {
             next.drone.cell = toCell;
             next.pendingItem = null;
             events.push({ type: 'drone_teleport', player: playerId, from: fromCell, to: toCell });
+            if (triggerTrapForDrone(next, toCell, events)) {
+                endTurn(next, events);
+                return { state: next, events };
+            }
             endTurn(next, events);
             return { state: next, events };
         }
@@ -1214,6 +1296,10 @@ export function apply(state, playerId, action, rng = Math.random) {
         chess.shield = false;
         chess.pos = to;
         events.push({ type: 'teleport', player: playerId, chess: index, from, to });
+        if (!next.happy && triggerTrapAt(next, playerId, index, cellOf(playerId, to), events)) {
+            endTurn(next, events);
+            return { state: next, events };
+        }
         endTurn(next, events);
         return { state: next, events };
     }
@@ -1348,6 +1434,7 @@ export function toSnapshot(state, { gameSessionId = null, seq = 0, events = [], 
         diceItem: state.diceItem || false,
         pendingItem: state.pendingItem ? state.pendingItem.item : null,
         droneCell: state.drone ? state.drone.cell : null,
+        traps: (state.traps || []).map((trap) => ({ owner: trap.owner, cell: trap.cell, order: trap.order })),
         winner: state.winner,
         consecutiveSixes: state.consecutiveSixes,
         round: state.turn,

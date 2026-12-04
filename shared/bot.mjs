@@ -2,7 +2,7 @@
  * AI 决策：只吃引擎状态，返回一个待执行的动作，服务端与单机共用。
  * 走法评分读引擎 preview 的事件流（击败、跳子、飞棋、终点、碰撞都在里面）。
  */
-import { ITEM_COSTS, BASE, RUNWAY_START, TRACK_END, cellOf, chessProgress, movableChess, preview, teleportSpots, planDroneDeployment } from './engine.mjs';
+import { ITEM_COSTS, BASE, RUNWAY_START, TRACK_END, RING_LEN, cellOf, chessProgress, movableChess, preview, teleportSpots, planDroneDeployment } from './engine.mjs';
 import { isItemEnabled } from './items.mjs';
 
 const SCORE = {
@@ -29,6 +29,7 @@ const SCORE = {
     collideEnemyProgress: 4,
     shieldBreak: 40,
     droneDown: 160,
+    trapHit: 900,
 };
 
 /** 该玩家还有几块没到终点 */
@@ -100,13 +101,18 @@ function scoreMove(state, player, chessIndex, dice, options = {}) {
     const startCell = cellOf(player, startPos);
     const startThreat = movingChess.shield ? 0 : threatAtCell(state, player, startCell);
     let score = 0;
+    let ownBeat = false;
 
     if (has('finish')) {
         score += unfinished(state, player, chessIndex) === 0 ? SCORE.winNow : SCORE.finish;
     }
     for (const event of events) {
-        if (event.type === 'beat') {
+        if (event.type === 'beat' && event.player === player) {
+            ownBeat = true;
             score += SCORE.beat + victimProgressAt(state, event.targetPlayer, event.cell) * 3;
+        }
+        if (event.type === 'trap_trigger' && (event.targetPlayer === player || (event.drone && event.player !== player))) {
+            score -= SCORE.trapHit;
         }
         if (event.type === 'jump') score += SCORE.jump;
         if (event.type === 'fly') score += SCORE.fly;
@@ -134,7 +140,7 @@ function scoreMove(state, player, chessIndex, dice, options = {}) {
         if (event.type === 'blocked' && typeof event.reason === 'string' && event.reason.includes('shield')) {
             score -= 40;
         }
-        if (event.type === 'drone_down') score += SCORE.droneDown;
+        if (event.type === 'drone_down' && event.player === player) score += SCORE.droneDown;
     }
 
     const walked = events.find((event) => event.type === 'walk');
@@ -171,8 +177,8 @@ function scoreMove(state, player, chessIndex, dice, options = {}) {
         if (!hasPieceOut) takeoff += 300;
         score += takeoff;
     } else if (walked && walked.bounced) {
-        score += has('beat') ? SCORE.bounceWithBeat : SCORE.bounce;
-    } else if (!has('finish') && !has('beat') && !has('jump') && !has('fly') && !has('collision_bonus') && !has('collide')) {
+        score += ownBeat ? SCORE.bounceWithBeat : SCORE.bounce;
+    } else if (!has('finish') && !ownBeat && !has('jump') && !has('fly') && !has('collision_bonus') && !has('collide')) {
         score += SCORE.normal;
     }
 
@@ -225,6 +231,48 @@ function onTrackCount(state, player) {
     return state.players[player].chesses.filter((chess) => !chess.finished && chess.pos >= 0 && chess.pos < RUNWAY_START).length;
 }
 
+function legalTrapCells(state) {
+    const out = [];
+    for (let cell = 1; cell <= RING_LEN; cell++) {
+        if (state.drone && state.drone.cell === cell) continue;
+        let occupied = false;
+        for (const id of state.order) {
+            for (const chess of state.players[id].chesses) {
+                if (chess.finished || chess.pos < 0) continue;
+                if (cellOf(id, chess.pos) === cell) {
+                    occupied = true;
+                    break;
+                }
+            }
+            if (occupied) break;
+        }
+        if (!occupied) out.push(cell);
+    }
+    return out;
+}
+
+function trapPlacementCell(state, player, { requireTarget = false, minTargetProgress = 0 } = {}) {
+    const legal = legalTrapCells(state);
+    if (!legal.length) return null;
+    const legalSet = new Set(legal);
+    const ranked = state.order
+        .filter((id) => id !== player)
+        .sort((a, b) => playerProgress(state, b) - playerProgress(state, a));
+    for (const id of ranked) {
+        const targets = state.players[id].chesses
+            .filter((chess) => !chess.finished && chess.pos >= 1 && chess.pos < RUNWAY_START);
+        if (!targets.length) continue;
+        const targetPos = Math.max(...targets.map((chess) => chess.pos));
+        if (requireTarget && chessProgress(targetPos) < minTargetProgress) continue;
+        const targetCell = cellOf(id, targetPos);
+        for (let step = 1; step <= 6; step++) {
+            const cell = ((targetCell - 1 + step) % RING_LEN) + 1;
+            if (legalSet.has(cell)) return cell;
+        }
+    }
+    return requireTarget ? null : legal[0];
+}
+
 /**
  * 这颗棋子身后 1~6 步内能碰到它的敌方棋子数。
  * 护盾只挡主轨道上的威胁：敌方走到护盾格会被弹回，正好停上则同归于尽。
@@ -250,7 +298,7 @@ function shieldPick(state, player) {
  * difficulty：'hard' 会买道具并挑最优的棋子和点数；'easy' 不碰道具、选子随机。
  * @returns {Object|null} 引擎动作；返回 null 表示这一步没有可做的（例如无子可动，由引擎自己跳过）
  */
-export function chooseAction(state, player, { rng = Math.random, difficulty = 'hard' } = {}) {
+export function chooseAction(state, player, { rng = Math.random, difficulty = 'hard', disabledItems = [] } = {}) {
     if (state.phase === 'ended' || state.currentPlayer !== player) return null;
     const hard = difficulty === 'hard';
     const energy = state.energy[player] || 0;
@@ -284,6 +332,12 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
         if (isBehind(state, player) && hasChessOnTrack(state, player) && energy >= ITEM_COSTS['polyhedral-dice'] && isItemEnabled(state, 'polyhedral-dice')) {
             return { type: 'roll', item: 'polyhedral-dice' };
         }
+        if (!disabledItems.includes('trap') && isItemEnabled(state, 'trap') && !state.happy
+            && energy >= ITEM_COSTS.trap + 10
+            && !(state.traps || []).some((trap) => trap.owner === player)) {
+            const trapCell = trapPlacementCell(state, player, { requireTarget: true, minTargetProgress: 40 });
+            if (trapCell !== null) return { type: 'item', item: 'trap' };
+        }
         // 护盾移动就失效：场上只剩一颗子，或身后 1~6 步无威胁时不买
         const shieldTarget = shieldPick(state, player);
         if (!isBehind(state, player) && energy >= ITEM_COSTS.shield && isItemEnabled(state, 'shield')
@@ -305,6 +359,11 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
         if (state.pendingItem.item === 'shield') {
             const target = shieldPick(state, player);
             if (target) return { type: 'shield', chessIndex: target.chessIndex };
+        }
+        if (state.pendingItem.item === 'trap') {
+            const cell = trapPlacementCell(state, player);
+            if (cell !== null) return { type: 'trap', cell };
+            return { type: 'item', item: null };
         }
     }
 

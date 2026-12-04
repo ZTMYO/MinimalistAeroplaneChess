@@ -120,6 +120,17 @@ const FAMILIES = [
         ]
     },
     {
+        key: 'trap_hits',
+        value: (s, p) => s.trapHits?.[p] || 0,
+        itemOnly: true,
+        levels: [
+            { id: 'trap_trace', name: '蛛丝马迹', desc: '陷阱触发 2 次', min: 2, tier: 'common' },
+            { id: 'trap_invite', name: '请君入瓮', desc: '陷阱触发 3 次', min: 3, tier: 'rare' },
+            { id: 'trap_net', name: '天罗地网', desc: '陷阱触发 6 次', min: 6, tier: 'epic' },
+            { id: 'trap_ambush', name: '十面埋伏', desc: '陷阱触发 10 次', min: 10, tier: 'legendary' }
+        ]
+    },
+    {
         key: 'poly_high',
         value: (s, p) => (s.polyhedralMax?.[p] >= 12 ? 1 : 0),
         itemOnly: true,

@@ -266,7 +266,9 @@ class FlyingChessGame extends FlyingChessGameBase {
             piecesPerPlayer: state.players[colors[0]].chesses.length,
             happy: state.happy,
             skillMode: state.skillMode,
-            maxEnergy: state.maxEnergy
+            startEnergy: gameState.getInitialEnergy ? gameState.getInitialEnergy() : 0,
+            maxEnergy: state.maxEnergy,
+            enabledItems: state.enabledItems
         });
 
         enginePlayback.setAnnounceSilent?.(true);

@@ -16,7 +16,7 @@ export const ITEMS = [
         name: '盲盒',
         cost: 15,
         usageKey: 'mysteryBox',
-        // 回放动作里的号位：1 remote-dice / 2 polyhedral-dice / 3 teleport / 4 mysteryBox / 5 shield / 6 drone
+        // 回放动作里的号位：1 remote-dice / 2 polyhedral-dice / 3 teleport / 4 mysteryBox / 5 shield / 6 drone / 7 trap
         code: 4,
         order: 0,
         desc: ['积分<40时可用', '获得最多40积分'],
@@ -67,6 +67,15 @@ export const ITEMS = [
         code: 6,
         order: 5,
         desc: ['投放一颗中立棋子','所有玩家可移动它','击落它可得60积分'],
+    },
+    {
+        id: 'trap',
+        name: '陷阱',
+        cost: 40,
+        usageKey: 'trap',
+        code: 7,
+        order: 6,
+        desc: ['布置隐形陷阱','每名玩家只能在场上布置1个'],
     },
 ];
 

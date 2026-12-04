@@ -38,6 +38,7 @@ class GameState {
         this.isThreeSixesPenaltyActive = false; // 三次6惩罚是否正在执行中
         this.happyMode = false; // 欢乐模式标志
         this.droneCell = null; // 中立无人机所在的主环格号（1~52），没有就是 null
+        this.traps = []; // 本机可见的陷阱：{ owner, cell, order }
 
         // 棋子数量配置
         this.pieceCount = 4; // 默认每个玩家4个棋子
@@ -127,6 +128,7 @@ class GameState {
             runwayKills: { 1: 0, 2: 0, 3: 0, 4: 0 },          // 击败终点通道上的对手的次数
             blockCount: { 1: 0, 2: 0, 3: 0, 4: 0 },           // 用叠子阻挡对手的次数
             shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },         // 护盾阻挡对手的次数（金钟罩）
+            trapHits: { 1: 0, 2: 0, 3: 0, 4: 0 },             // 陷阱触发次数（蛛丝马迹）
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 连续无法起飞的次数
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },   // 历史最长连续1点（连击断了也留着）
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 历史最长连续无法起飞
@@ -328,6 +330,8 @@ class GameState {
 
         // 中立无人机的位置（主环绝对格号 1~52），没有就是 null
         this.droneCell = null;
+        this.traps = [];
+        if (window.gameInstance) window.gameInstance.isTrapMode = false;
 
         // 重置所有棋子状态
         for (let player = 1; player <= 4; player++) {
@@ -371,6 +375,7 @@ class GameState {
             runwayKills: { 1: 0, 2: 0, 3: 0, 4: 0 },
             blockCount: { 1: 0, 2: 0, 3: 0, 4: 0 },
             shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },
+            trapHits: { 1: 0, 2: 0, 3: 0, 4: 0 },
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
@@ -555,6 +560,11 @@ class GameState {
         this.titleStats.shieldBlocks[player] += 1;
     }
 
+    recordTrapHit(player) {
+        if (!this.titleStats.trapHits || this.titleStats.trapHits[player] === undefined) return;
+        this.titleStats.trapHits[player] += 1;
+    }
+
     // 记录起飞尝试结果（用于称号统计）
     recordTakeoffAttempt(player, success) {
         if (success) {
@@ -650,6 +660,7 @@ class GameState {
         if (window.gameInstance) {
             window.gameInstance.isTeleportMode = false;
             window.gameInstance.isShieldMode = false;
+            window.gameInstance.isTrapMode = false;
             // 恢复骰子显示
             if (window.gameInstance.skillManager) {
                 window.gameInstance.skillManager.restoreDiceIcon();

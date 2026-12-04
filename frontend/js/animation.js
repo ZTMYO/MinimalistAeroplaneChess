@@ -1,6 +1,7 @@
 import { gameState } from './gameState.js';
 import { utils } from './utils.js';
 import { audioManager } from './audioManager.js';
+import { TRAP_ICON_PATH } from './itemCatalog.js';
 
 // 动画延迟常量
 export const ANIMATION_DELAY = {
@@ -299,6 +300,133 @@ class Animation {
         }
         this.bringDroneToFront();
         this.updateDronePosition(cell, true);
+    }
+
+    isTrapSpectatorView() {
+        if (document.body.classList.contains('replay-mode')) return true;
+        return Boolean(window.multiplayerGameManager?.isSpectator);
+    }
+
+    trapViewerColor() {
+        const manager = window.multiplayerGameManager;
+        return window.gameInstance?.localPlayerColor
+            || (manager?.getPlayerNumberByPlayerId?.(manager.playerId))
+            || window.activePlayerManager?.getActivePlayers?.().find((player) => !this.gameState.isBotPlayer?.(player))
+            || null;
+    }
+
+    visibleTraps() {
+        if (this.isTrapSpectatorView()) {
+            const byCell = new Map();
+            (this.gameState.traps || [])
+                .slice()
+                .sort((a, b) => (a.order || 0) - (b.order || 0))
+                .forEach((trap) => {
+                    if (!byCell.has(trap.cell)) byCell.set(trap.cell, trap);
+                });
+            return [...byCell.values()];
+        }
+        if (this.gameState.getIsLocalMultiplayer?.()) return [];
+        const viewer = this.trapViewerColor();
+        if (!viewer) return [];
+        return (this.gameState.traps || []).filter((trap) => trap.owner === viewer);
+    }
+
+    ensureTrapLayers() {
+        const svg = document.getElementById('board-svg');
+        if (!svg) return null;
+        let layer = document.getElementById('trapLayer');
+        let fxLayer = document.getElementById('trapFxLayer');
+        if (!layer) {
+            layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            layer.id = 'trapLayer';
+            const firstChess = svg.querySelector('use[href="#chess"]');
+            svg.insertBefore(layer, firstChess || svg.lastChild);
+        }
+        if (!fxLayer) {
+            fxLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            fxLayer.id = 'trapFxLayer';
+            svg.appendChild(fxLayer);
+        }
+        if (!document.getElementById('trapIcon')) {
+            let defs = svg.querySelector('defs');
+            if (!defs) {
+                defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+                svg.insertBefore(defs, svg.firstChild);
+            }
+            const symbol = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
+            symbol.id = 'trapIcon';
+            symbol.setAttribute('viewBox', '0 0 1152 1024');
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', TRAP_ICON_PATH);
+            path.setAttribute('vector-effect', 'non-scaling-stroke');
+            symbol.appendChild(path);
+            defs.appendChild(symbol);
+        }
+        return layer;
+    }
+
+    trapMarkerAt(cell, owner) {
+        const layer = this.ensureTrapLayers();
+        if (!layer) return null;
+        let marker = layer.querySelector(`use[data-cell="${cell}"]`);
+        if (!marker) {
+            marker = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+            marker.setAttribute('href', '#trapIcon');
+            marker.dataset.cell = String(cell);
+            layer.appendChild(marker);
+        }
+        const pos = this.droneTrackPosition(cell);
+        if (!pos) {
+            marker.remove();
+            return null;
+        }
+        marker.setAttribute('class', `trap-marker player-${owner}`);
+        marker.dataset.owner = String(owner);
+        marker.setAttribute('width', '16');
+        marker.setAttribute('height', '14');
+        marker.setAttribute('x', String(pos.x - 8));
+        marker.setAttribute('y', String(pos.y - 7));
+        return marker;
+    }
+
+    syncTrapsFromState() {
+        const layer = this.ensureTrapLayers();
+        if (!layer) return;
+        const traps = this.visibleTraps();
+        const cells = new Set();
+        traps.forEach((trap) => {
+            if (!Number.isInteger(trap.cell) || cells.has(trap.cell)) return;
+            cells.add(trap.cell);
+            this.trapMarkerAt(trap.cell, trap.owner);
+        });
+        layer.querySelectorAll('use[data-cell]').forEach((marker) => {
+            if (!cells.has(Number(marker.dataset.cell))) marker.remove();
+        });
+    }
+
+    playTrapTrigger(event) {
+        const cell = Number(event.cell);
+        if (!Number.isInteger(cell)) return;
+        const layer = this.ensureTrapLayers();
+        if (!layer) return;
+        const marker = layer.querySelector(`use[data-cell="${cell}"]`);
+        if (marker && Number(marker.dataset.owner) === Number(event.player)) {
+            marker.remove();
+        }
+        const fxLayer = document.getElementById('trapFxLayer');
+        if (!fxLayer) return;
+        const pos = this.droneTrackPosition(cell);
+        if (!pos) return;
+        const fx = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        fx.setAttribute('href', '#trapIcon');
+        fx.setAttribute('class', `trap-marker trap-trigger player-${event.player}`);
+        fx.setAttribute('width', '20');
+        fx.setAttribute('height', '18');
+        fx.setAttribute('x', String(pos.x - 10));
+        fx.setAttribute('y', String(pos.y - 9));
+        fxLayer.appendChild(fx);
+        setTimeout(() => fx.remove(), 460);
     }
 
     /**

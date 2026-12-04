@@ -3,7 +3,7 @@ import { showMessage, dismissMessage } from './messageStack.js';
 import { gameState } from './gameState.js';
 import { ITEM_COSTS } from '../../shared/engine.mjs';
 import { ITEM_BY_ID } from '../../shared/items.mjs';
-import { energyIconSvg, renderItemPanel } from './itemCatalog.js';
+import { energyIconSvg, itemIconSvg, renderItemPanel } from './itemCatalog.js';
 import { DICE_SYMBOLS } from './utils.js';
 import { engineAdapter } from './engineAdapter.js';
 
@@ -14,6 +14,7 @@ import { enginePlayback } from './enginePlayback.js';
 // 「等你操作」那类提示的 key：激活时挂上，操作完成（选子 / 取消）时才收
 const TELEPORT_PROMPT_KEY = 'item-teleport-prompt';
 const SHIELD_PROMPT_KEY = 'item-shield-prompt';
+const TRAP_PROMPT_KEY = 'item-trap-prompt';
 
 class SkillManager {
     constructor() {
@@ -59,6 +60,11 @@ class SkillManager {
         // 绑定道具按钮点击事件
         this.skillBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (window.gameInstance?.isTrapMode) {
+                this.exitTrapMode({ notifyServer: true });
+                this.togglePanel();
+                return;
+            }
             // 遥控骰子还在选点时，先取消这一手再打开道具面板，避免两层面板叠着
             if (!this.isPanelOpen && document.getElementById('diceSelectionPanel')) {
                 this.removeDiceSelectionPanel();
@@ -228,6 +234,14 @@ class SkillManager {
     handleSkillClick(skillItem) {
         if (this.readOnly) return false;
         const skillId = skillItem.dataset.skill;
+        if (skillId === 'trap' && gameState.getIsLocalMultiplayer()) {
+            this.showNotification('本地多人不支持陷阱');
+            return false;
+        }
+        if (skillId === 'trap' && gameState.isHappyMode()) {
+            this.showNotification('欢乐模式不支持陷阱');
+            return false;
+        }
         const cost = priceOf(skillId);
 
         console.log(`道具点击: ${skillId}, 消耗: ${cost}积分`);
@@ -331,7 +345,7 @@ class SkillManager {
 
         const localSoundItems = gameState.getIsOnlineMultiplayer()
             ? ['polyhedral-dice']
-            : ['remote-dice', 'teleport', 'shield', 'polyhedral-dice'];
+            : ['remote-dice', 'teleport', 'shield', 'polyhedral-dice', 'trap'];
         if (audioManager && localSoundItems.includes(skillId)) {
             audioManager.playSkillSound();
         }
@@ -355,6 +369,9 @@ class SkillManager {
                 break;
             case 'drone':
                 this.activateDrone(player);
+                break;
+            case 'trap':
+                this.activateTrap(player);
                 break;
             default:
                 console.warn(`未知的道具: ${skillId}`);
@@ -423,6 +440,10 @@ class SkillManager {
         // 撤销激活：那条「等你操作」的提示不用再挂着
         dismissMessage(TELEPORT_PROMPT_KEY);
         dismissMessage(SHIELD_PROMPT_KEY);
+        dismissMessage(TRAP_PROMPT_KEY);
+        if (window.gameInstance) window.gameInstance.isTrapMode = false;
+        window.gameInstance?.uiUpdater?.clearTrapHighlights?.();
+        this.hideTrapIcon();
         // 撤掉遥控骰子：骰面收回默认状态
         gameState.isRemoteDice = false;
         document.getElementById('diceDisplay')?.classList.remove('remote-dice');
@@ -680,6 +701,59 @@ class SkillManager {
 
         if (notifyServer) window.gameInstance.skillManager?.cancelItem();
         window.gameInstance.skillManager?.restoreDiceIcon();
+    }
+
+    /**
+     * 激活陷阱：买下后进入选格模式
+     */
+    activateTrap(player) {
+        if (gameState.getIsLocalMultiplayer()) {
+            this.showNotification('本地多人不支持陷阱');
+            return;
+        }
+        if (gameState.isHappyMode()) {
+            this.showNotification('欢乐模式不支持陷阱');
+            return;
+        }
+        if (!this.buyItem('trap')) return;
+
+        this.showTrapIcon();
+        const localPlayerDecides = !window.botController || !window.botController.isCurrentPlayerBot();
+        if (window.gameInstance && localPlayerDecides) {
+            window.gameInstance.isTrapMode = true;
+        }
+        if (localPlayerDecides) {
+            gameState.setGamePhase('selecting');
+            gameState.setDiceValue(997);
+            window.gameInstance?.uiUpdater?.updateUI?.();
+        }
+
+        if (localPlayerDecides) {
+            this.showNotification('陷阱已激活！选择一格进行布置', { key: TRAP_PROMPT_KEY, sticky: true });
+        }
+
+        if (window.gameInstance && window.gameInstance.dice && window.gameInstance.dice.triggerBotOperationIfNeeded) {
+            window.gameInstance.dice.triggerBotOperationIfNeeded();
+        }
+    }
+
+    exitTrapMode({ notifyServer = false } = {}) {
+        if (window.gameInstance) {
+            window.gameInstance.isTrapMode = false;
+        }
+        dismissMessage(TRAP_PROMPT_KEY);
+        window.gameInstance?.uiUpdater?.clearTrapHighlights?.();
+        this.hideTrapIcon();
+        if (notifyServer) {
+            this.cancelItem();
+            if (!gameState.getIsOnlineMultiplayer()) {
+                this.restoreDiceIcon();
+            }
+            return;
+        }
+        if (!gameState.getIsOnlineMultiplayer()) {
+            this.restoreDiceIcon();
+        }
     }
 
     /**
@@ -1198,12 +1272,53 @@ class SkillManager {
         shieldIcon.style.animation = '';
     }
 
+    /** 显示陷阱图标（选格阶段占用骰子位置，和传送门同一套脉冲提示） */
+    showTrapIcon() {
+        const diceDisplay = document.getElementById('diceDisplay');
+        if (!diceDisplay) return;
+
+        diceDisplay.style.display = 'none';
+
+        const currentPlayer = gameState.getCurrentPlayer();
+
+        let trapIcon = document.getElementById('trapModeIcon');
+        if (!trapIcon) {
+            trapIcon = document.createElement('div');
+            trapIcon.id = 'trapModeIcon';
+            trapIcon.innerHTML = itemIconSvg('trap');
+            diceDisplay.parentNode.insertBefore(trapIcon, diceDisplay);
+        }
+
+        const wantedClass = `dice-icon dice-icon-centered player-${currentPlayer}-border pulse-animation`;
+        if (trapIcon.className !== wantedClass) {
+            trapIcon.className = wantedClass;
+        }
+
+        const chatInputArea = document.getElementById('chatInputArea');
+        const isChatInputVisible = chatInputArea && chatInputArea.style.display === 'flex';
+        if (isChatInputVisible) {
+            trapIcon.style.display = 'none';
+            trapIcon.dataset.shouldShow = 'true';
+        } else {
+            trapIcon.style.display = 'flex';
+        }
+    }
+
+    hideTrapIcon() {
+        dismissMessage(TRAP_PROMPT_KEY);
+        const trapIcon = document.getElementById('trapModeIcon');
+        if (!trapIcon) return;
+        trapIcon.style.display = 'none';
+        trapIcon.style.animation = '';
+    }
+
     /** 中央位置回到普通骰子：收起传送门图标与多面骰子牌，重复调用无副作用 */
     restoreDiceIcon() {
         const diceDisplay = document.getElementById('diceDisplay');
 
         this.hideTeleportIcon();
         this.hideShieldIcon();
+        this.hideTrapIcon();
 
         // 数字牌还在展示点数时先留着，收完自己会把骰子亮回来
         const polyhedralPending = this.hidePolyhedralDice();
@@ -1269,6 +1384,23 @@ class SkillManager {
             gameState.setDiceValue?.(998);
         }
 
+        const trapPending = pendingItem === 'trap';
+        if (window.gameInstance) {
+            window.gameInstance.isTrapMode = trapPending && localTurn;
+        }
+        if (trapPending && localTurn) {
+            gameState.setGamePhase?.('selecting');
+            gameState.setDiceValue?.(997);
+            if (!window.botController || !window.botController.isCurrentPlayerBot()) {
+                this.showNotification('陷阱已激活！选择一格进行布置', { key: TRAP_PROMPT_KEY, sticky: true });
+            }
+        } else if (!trapPending || !localTurn) {
+            dismissMessage(TRAP_PROMPT_KEY);
+            window.gameInstance?.uiUpdater?.clearTrapHighlights?.();
+        }
+
+        if (!trapPending) this.hideTrapIcon();
+
         // 中央位置四选一：传送门图标 / 遥控骰子选点面板 / 多面骰子数字牌 / 普通骰子
         if (teleportPending) {
             this.removeDiceSelectionPanel();
@@ -1281,6 +1413,12 @@ class SkillManager {
             this.hidePolyhedralDice();
             this.hideTeleportIcon();
             this.showShieldIcon();
+        } else if (trapPending) {
+            this.removeDiceSelectionPanel();
+            this.hidePolyhedralDice();
+            this.hideTeleportIcon();
+            this.hideShieldIcon();
+            this.showTrapIcon();
         } else if (remoteDicePending) {
             // 选点期间中央位置归面板，骰子由 updateDiceDisplay 按面板可见性收好
             this.hideTeleportIcon();
@@ -1328,7 +1466,7 @@ class SkillManager {
 
         // 暂停期间统一藏起来并登记，恢复时由 hidePauseIndicator 或下一次渲染亮回来
         if (gameState.getIsPaused?.()) {
-            ['diceDisplay', 'teleportIcon', 'shieldIcon', 'polyhedralDiceDisplay', 'diceSelectionPanel'].forEach((id) => {
+            ['diceDisplay', 'teleportIcon', 'shieldIcon', 'trapModeIcon', 'polyhedralDiceDisplay', 'diceSelectionPanel'].forEach((id) => {
                 const element = document.getElementById(id);
                 if (!element) return;
                 element.dataset.hiddenByPause = 'true';
@@ -1458,7 +1596,9 @@ class SkillManager {
             // 无人机：场上已有一架，或本局是欢乐模式，都不能再买
             const droneBlocked = skillId === 'drone'
                 && (Number.isInteger(gameState.droneCell) || gameState.isHappyMode());
-            if (!overLimit && !droneBlocked && currentEnergy >= cost) {
+            const trapBlocked = skillId === 'trap'
+                && (gameState.getIsLocalMultiplayer?.() || gameState.isHappyMode());
+            if (!overLimit && !droneBlocked && !trapBlocked && currentEnergy >= cost) {
                 item.classList.remove('disabled');
             } else {
                 item.classList.add('disabled');

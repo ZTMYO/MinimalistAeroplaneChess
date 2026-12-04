@@ -60,7 +60,10 @@ class BotController {
     /** 把 shared/bot 选出的动作交给客户端既有的引擎路径执行 */
     async _act() {
         const player = gameState.getCurrentPlayer();
-        const action = chooseAction(engineAdapter.state, player, { difficulty: this.getBotDifficulty(player) });
+        const action = chooseAction(engineAdapter.state, player, {
+            difficulty: this.getBotDifficulty(player),
+            disabledItems: gameState.getIsLocalMultiplayer() ? ['trap'] : []
+        });
         if (!action) return;
 
         const skillManager = window.gameInstance?.skillManager;
@@ -78,7 +81,8 @@ class BotController {
                 }
                 return;
             case 'item':
-                skillManager?.useSkill?.(action.item, player);
+                if (action.item) skillManager?.useSkill?.(action.item, player);
+                else skillManager?.cancelItem?.();
                 if (action.item === 'mysteryBox') {
                     await new Promise((resolve) => setTimeout(resolve, BOX_MS));
                 }
@@ -94,6 +98,9 @@ class BotController {
                 return;
             case 'drone':
                 await chessPiece?.handleEngineDrone?.(player);
+                return;
+            case 'trap':
+                await chessPiece?.handleEngineTrap?.(player, action.cell);
                 return;
             default:
                 return;

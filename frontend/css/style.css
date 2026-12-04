@@ -1138,7 +1138,8 @@ body {
 
 #mysteryBoxIcon svg,
 #teleportIcon svg,
-#shieldIcon svg {
+#shieldIcon svg,
+#trapModeIcon svg {
     width: 65px;
     height: 65px;
 }
@@ -1345,9 +1346,10 @@ body {
     opacity: var(--disabled-opacity);
 }
 
-/* 传送门 / 护盾图标样式（两者共用同一套居中容器与脉冲提示） */
+/* 传送门 / 护盾 / 陷阱图标样式（共用同一套居中容器与脉冲提示） */
 #teleportIcon,
-#shieldIcon {
+#shieldIcon,
+#trapModeIcon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1361,29 +1363,34 @@ body {
 }
 
 #teleportIcon svg,
-#shieldIcon svg {
+#shieldIcon svg,
+#trapModeIcon svg {
     width: 60px;
     height: 60px;
 }
 
-/* 传送门 / 护盾玩家颜色 */
+/* 传送门 / 护盾 / 陷阱玩家颜色 */
 #teleportIcon.player-1-border,
-#shieldIcon.player-1-border {
+#shieldIcon.player-1-border,
+#trapModeIcon.player-1-border {
     color: var(--player-1-border);
 }
 
 #teleportIcon.player-2-border,
-#shieldIcon.player-2-border {
+#shieldIcon.player-2-border,
+#trapModeIcon.player-2-border {
     color: var(--player-2-border);
 }
 
 #teleportIcon.player-3-border,
-#shieldIcon.player-3-border {
+#shieldIcon.player-3-border,
+#trapModeIcon.player-3-border {
     color: var(--player-3-border);
 }
 
 #teleportIcon.player-4-border,
-#shieldIcon.player-4-border {
+#shieldIcon.player-4-border,
+#trapModeIcon.player-4-border {
     color: var(--player-4-border);
 }
 
@@ -1910,6 +1917,18 @@ body {
     opacity: 0.2;
 }
 
+#board-svg.trap-focus use[data-cpos] {
+    transition: stroke 0.15s ease, stroke-opacity 0.15s ease;
+}
+
+#board-svg use.trap-grid-highlight {
+    filter: none;
+    stroke: rgba(61, 53, 45, 0.55);
+    stroke-width: 2px;
+    stroke-opacity: 1;
+    cursor: pointer;
+}
+
 /* 同期隐去环道上正在跑的其它棋子，只留被传送的那一颗 */
 #board-svg.teleport-focus use[href="#chess"].teleport-dimmed {
     visibility: hidden;
@@ -2007,6 +2026,29 @@ use[href="#checkmark"] {
 #board-svg use[href="#chess"].drone-piece.chess-movable {
     --airplane-opacity: 0;
     --chess-drone-icon-opacity: 1;
+}
+
+.trap-marker {
+    fill: color-mix(in srgb, currentColor 12%, var(--bg-light-1));
+    stroke: currentColor;
+    stroke-width: 1.2px;
+    opacity: 0.92;
+    pointer-events: none;
+}
+
+.trap-marker.player-1 { color: var(--player-1-color); }
+.trap-marker.player-2 { color: var(--player-2-color); }
+.trap-marker.player-3 { color: var(--player-3-color); }
+.trap-marker.player-4 { color: var(--player-4-color); }
+
+.trap-marker.trap-trigger {
+    animation: trapTriggerPulse 0.46s ease-out forwards;
+}
+
+@keyframes trapTriggerPulse {
+    0% { opacity: 0.2; }
+    35% { opacity: 1; }
+    100% { opacity: 0; }
 }
 
 /* 带盾时可动高亮也只亮盾牌，不把飞机点回来 */
@@ -7468,6 +7510,7 @@ use[href="#checkmark"] {
 
     /* 调整传送门和盲盒图标 */
     #teleportIcon,
+    #trapModeIcon,
     #mysteryBoxIcon {
         height: 80px;
         width: 100px;
@@ -7475,6 +7518,7 @@ use[href="#checkmark"] {
     }
 
     #teleportIcon svg,
+    #trapModeIcon svg,
     #mysteryBoxIcon svg {
         width: 48px;
         height: 48px;

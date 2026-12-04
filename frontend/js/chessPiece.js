@@ -342,6 +342,44 @@ class ChessPiece {
         window.gameInstance?.skillManager?.exitShieldMode({ notifyServer });
     }
 
+    async handleTrapPlacement(cell) {
+        if (!window.gameInstance?.isTrapMode) return;
+        const player = this.gameState.getCurrentPlayer();
+        if (this.gameState.isOnlineMultiplayer && window.gameInstance && window.gameInstance.multiplayerGameManager) {
+            this.gameState.setChessMoving(true);
+            window.gameInstance.skillManager?.exitTrapMode();
+            window.gameInstance.multiplayerGameManager.sendIntent({ type: 'trap', cell });
+            return;
+        }
+        await this.handleEngineTrap(player, cell);
+    }
+
+    async handleEngineTrap(player, cell) {
+        window.gameInstance?.skillManager?.exitTrapMode();
+        this.gameState.setChessMoving(true);
+        try {
+            const { events } = engineAdapter.trap(cell);
+            await enginePlayback.play(events);
+            engineAdapter.projectTo(this.gameState);
+            this.gameState.canReroll = false;
+            this.handleMoveComplete(player);
+            this.uiUpdater.updateUI();
+        } catch (error) {
+            console.error('引擎拒绝本次陷阱:', error);
+            import('./skillManager.js').then(module => module.skillManager?.showNotification(error.message));
+            try {
+                engineAdapter.cancelItem();
+                window.gameInstance?.energyManager?.applySnapshot?.(engineAdapter.state.energy);
+            } catch (cancelError) {
+            }
+            engineAdapter.projectTo(this.gameState);
+            window.gameInstance?.skillManager?.updateSkillAvailability?.();
+            this.uiUpdater.updateUI();
+        } finally {
+            this.gameState.setChessMoving(false);
+        }
+    }
+
     /** 点选无人机：联机只报意图，单机交给共享引擎 */
     async handleDroneMove(player) {
         if (this.gameState.isOnlineMultiplayer && window.gameInstance && window.gameInstance.multiplayerGameManager) {

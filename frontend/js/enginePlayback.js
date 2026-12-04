@@ -220,7 +220,7 @@ function grantBeatEnergy(event, { animate = true } = {}) {
     const { player, targetPlayer, chess } = event;
     const energy = beatDisplayEnergy(event);
     if (!energy) return;
-    const source = event.drone ? 'droneBeat' : 'kill';
+    const source = event.trap ? 'trapBeat' : event.drone ? 'droneBeat' : 'kill';
     if (animate) {
         energyManager.addEnergy(player, energy, source, targetPlayer, chess, 0, true);
     } else {
@@ -276,14 +276,14 @@ async function playBeat(event) {
     moveBeats.set(player, (moveBeats.get(player) || 0) + 1);
 
     if (silentReplay) {
-        gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event), Boolean(event.drone));
+        gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event), Boolean(event.drone), Boolean(event.trap));
         // 道具模式下面板会过滤掉上面这行（改用积分行代替），静默回放要补出同一条，
         // 否则刷新后这一局里所有的击败都不见了
         grantBeatEnergy(event, { animate: false });
         return;
     }
     audioManager.playBeatSound();
-    gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event), Boolean(event.drone));
+    gameInfo.addChessBeat(player, targetPlayer, chess, true, isRemoteDiceMove, beatDisplayEnergy(event), Boolean(event.drone), Boolean(event.trap));
     // 先缓存被击败棋子的当前屏幕坐标，供随后的积分粒子动画作为起点
     window.gameInstance?.multiplayerGameManager?.cacheDefeatedChessPosition(targetPlayer, chess);
     grantBeatEnergy(event);
@@ -731,6 +731,16 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             // 护盾落地：把「使用了 [护盾]」那条补上选中的棋子
             recordItemResult('shield', event.player, { chessIndex: event.chess });
             break;
+        case 'trap_deploy':
+            recordItemResult('trap', event.player, {});
+            if (!silentReplay && !gameState.getIsOnlineMultiplayer() && !document.body.classList.contains('replay-mode')) {
+                recordItemUsage('trap', event.player);
+            }
+            break;
+        case 'trap_trigger':
+            gameState.recordTrapHit(event.player);
+            if (!silentReplay) animation.playTrapTrigger?.(event);
+            break;
         case 'drone_deploy':
             recordItemResult('drone', event.player, {});
             gameState.droneCell = event.cell;
@@ -811,9 +821,10 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             gameState.droneCell = null;
             window.gameInstance?.skillManager?.updateSkillAvailability?.();
             const energy = beatDisplayEnergy(event);
+            const source = event.trap ? 'trapDrone' : 'drone';
             if (silentReplay) {
                 if (energy) {
-                    energyManager.addEnergyLine(event.player, energy, 'drone');
+                    energyManager.addEnergyLine(event.player, energy, source);
                     recordEnergyGainStat(event.player, energy);
                 }
                 break;
@@ -825,7 +836,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             }
             // 积分粒子从无人机当前位置飞向击落方，再让无人机飞回中心
             const droneElement = document.getElementById('dronePiece');
-            if (energy) energyManager.addEnergy(event.player, energy, 'drone', null, null, 0, true, false, droneElement);
+            if (energy) energyManager.addEnergy(event.player, energy, source, null, null, 0, true, false, droneElement);
             animation.updateDronePosition(0, true);
             await sleep(STEP_DELAY + 120);
             animation.updateDronePosition(null);
