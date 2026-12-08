@@ -16,7 +16,7 @@ export const ITEMS = [
         name: '盲盒',
         cost: 15,
         usageKey: 'mysteryBox',
-        // 回放动作里的号位：1 remote-dice / 2 polyhedral-dice / 3 teleport / 4 mysteryBox / 5 shield / 6 drone / 7 trap
+        // 回放动作里的号位：1 remote-dice / 2 polyhedral-dice / 3 teleport / 4 mysteryBox / 5 shield / 6 drone / 7 trap / 8 freeze-gun
         code: 4,
         order: 0,
         desc: ['积分<40时可用', '获得最多40积分'],
@@ -76,6 +76,15 @@ export const ITEMS = [
         code: 7,
         order: 6,
         desc: ['布置隐形陷阱','每名玩家只能在场上布置1个'],
+    },
+    {
+        id: 'freeze-gun',
+        name: '冰冻枪',
+        cost: 40,
+        usageKey: 'freezeGun',
+        code: 8,
+        order: 7,
+        desc: ['选择一颗对手棋子','随机冻结1-6层,对已冻结的棋子无效'],
     },
 ];
 

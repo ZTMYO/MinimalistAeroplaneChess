@@ -131,6 +131,16 @@ const FAMILIES = [
         ]
     },
     {
+        key: 'freeze_sixes',
+        value: (s, p) => s.freezeSixes?.[p] || 0,
+        itemOnly: true,
+        levels: [
+            { id: 'frost_chamber', name: '冰霜满膛', desc: '冰冻枪冻出 6 层冰冻 1 次', min: 1, tier: 'common' },
+            { id: 'ice_thousand', name: '冰封千里', desc: '冰冻枪冻出 6 层冰冻 3 次', min: 3, tier: 'epic' },
+            { id: 'winter_arrival', name: '凛冬降临', desc: '冰冻枪冻出 6 层冰冻 6 次', min: 6, tier: 'legendary' }
+        ]
+    },
+    {
         key: 'poly_high',
         value: (s, p) => (s.polyhedralMax?.[p] >= 12 ? 1 : 0),
         itemOnly: true,

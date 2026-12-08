@@ -24,6 +24,13 @@ class AudioManager {
             gameover: 'audio/gameover.wav',
             finish: 'audio/finish.wav',
             skill: 'audio/skill.wav',
+            freezeCharge1: 'audio/gun/freeze-charge-1.wav?v=2',
+            freezeCharge2: 'audio/gun/freeze-charge-2.wav?v=2',
+            freezeCharge3: 'audio/gun/freeze-charge-3.wav?v=2',
+            freezeCharge4: 'audio/gun/freeze-charge-4.wav?v=2',
+            freezeCharge5: 'audio/gun/freeze-charge-5.wav?v=2',
+            freezeCharge6: 'audio/gun/freeze-charge-6.wav?v=2',
+            freezeShoot: 'audio/gun/shoot.wav?v=1',
         };
 
         // 回调函数，用于解耦 UI
@@ -213,6 +220,14 @@ class AudioManager {
     }
     playFinishSound() { this.playSound('finish'); }
     playSkillSound() { this.playSound('skill'); }
+    playFreezeShootSound() { this.playSound('freezeShoot'); }
+    playFreezeChargeSound(layers) {
+        const index = Math.min(6, Math.max(1, Math.floor(Number(layers) || 1)));
+        const key = `freezeCharge${index}`;
+        this.playSound(key);
+        const duration = this.sounds[key]?.duration;
+        return Number.isFinite(duration) ? duration * 1000 : 0;
+    }
 
 
     stopAllSounds() {

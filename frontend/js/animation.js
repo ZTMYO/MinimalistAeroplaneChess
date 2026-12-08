@@ -1,7 +1,9 @@
 import { gameState } from './gameState.js';
 import { utils } from './utils.js';
 import { audioManager } from './audioManager.js';
-import { TRAP_ICON_PATH } from './itemCatalog.js';
+import { TRAP_ICON_PATH, snowflakeIconSvg } from './itemCatalog.js';
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 动画延迟常量
 export const ANIMATION_DELAY = {
@@ -57,6 +59,7 @@ class Animation {
         chess.element.style.cursor = 'pointer';
         chess.element.style.opacity = '1';
         chess.element.setAttribute('href', '#chess');
+        chess.element.classList.remove('chess-frozen');
         return true;
     }
 
@@ -94,6 +97,7 @@ class Animation {
             chess.element.classList.add('chess-transition');
             chess.element.style.opacity = '1';
             chess.element.style.cursor = 'default';
+            chess.element.classList.remove('chess-frozen');
             // 确保显示勾号
             chess.element.setAttribute('href', '#checkmark');
         }
@@ -117,10 +121,12 @@ class Animation {
             chess.lastLandPos = this.chessPiece.generateUniqueLastLandPos(chess.position);
         }
         chess.finished = false;
+        chess.freeze = 0;
 
         if (!chess.element || !startPos) {
             return;
         }
+        chess.element.classList.remove('chess-frozen');
 
         const chessOffset = -5.6;
         const rotations = { 1: 180, 2: 270, 3: 0, 4: 90 };
@@ -435,6 +441,7 @@ class Animation {
     moveChessToFinish(player, chessIndex, skipSync = false) {
         const chess = this.gameState.playerChess[player][chessIndex];
         const startPos = this.gameState.startPositions[player][chessIndex];
+        chess.freeze = 0;
 
         // 移动开始前，先将棋子移到最顶层
         this.bringToFront(player, chessIndex);
@@ -513,6 +520,226 @@ class Animation {
         chess.element.style.setProperty('--chess-shield-rotation', `${-screenRotation}deg`);
     }
 
+    syncFreezeRotation(chess, totalRotation) {
+        if (!chess || !chess.element) return;
+        const screenRotation = totalRotation + this.getRotationOffset();
+        chess.element.style.setProperty('--chess-freeze-rotation', `${-screenRotation}deg`);
+    }
+
+    syncFreezeVisual(chess, totalRotation = null) {
+        if (!chess || !chess.element) return;
+        const freeze = Number(chess.freeze) || 0;
+        const element = chess.element;
+        element.classList.toggle('chess-frozen', freeze > 0);
+        if (freeze > 0) {
+            for (let layer = 1; layer <= 6; layer += 1) {
+                element.style.setProperty(`--chess-freeze-${layer}`, layer === freeze ? '1' : '0');
+            }
+        }
+        if (totalRotation !== null) this.syncFreezeRotation(chess, totalRotation);
+    }
+
+    freezeFxLayer() {
+        let layer = document.getElementById('freezeFxLayer');
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.id = 'freezeFxLayer';
+            layer.className = 'freeze-fx-layer';
+            document.body.appendChild(layer);
+        }
+        return layer;
+    }
+
+    freezeSnowflake(size, { fill = null, stroke = null, strokeWidth = 0 } = {}) {
+        const node = document.createElement('div');
+        node.className = 'freeze-snowflake';
+        node.style.width = `${size}px`;
+        node.style.height = `${size}px`;
+        node.style.marginLeft = `${-size / 2}px`;
+        node.style.marginTop = `${-size / 2}px`;
+        node.innerHTML = snowflakeIconSvg(size);
+        const path = node.querySelector('path');
+        if (path) {
+            if (fill) path.setAttribute('fill', fill);
+            if (stroke) {
+                path.setAttribute('stroke', stroke);
+                path.setAttribute('stroke-width', String(strokeWidth || 28));
+                path.setAttribute('stroke-linejoin', 'round');
+                path.setAttribute('paint-order', 'stroke');
+            }
+        }
+        return node;
+    }
+
+    cockFreezeGun(gun, duration = 180) {
+        if (!gun) return;
+        gun.animate([
+            { transform: 'rotate(0deg) translateY(0)' },
+            { transform: 'rotate(9deg) translateY(-1px)' },
+            { transform: 'rotate(0deg) translateY(0)' },
+        ], { duration, easing: 'ease-out' });
+    }
+
+    async playFreezeSnowProjectile(targetPlayer, chess, onImpact = null) {
+        const target = gameState.playerChess[targetPlayer]?.[chess];
+        const targetRect = target?.element?.getBoundingClientRect?.();
+        const boardRect = document.getElementById('board-svg')?.getBoundingClientRect();
+        const sx = boardRect ? boardRect.left + boardRect.width / 2 : window.innerWidth / 2;
+        const sy = boardRect ? boardRect.bottom - 6 : window.innerHeight * 0.72;
+        const tx = targetRect ? targetRect.left + targetRect.width / 2 : sx;
+        const ty = targetRect ? targetRect.top + targetRect.height / 2 : sy;
+        const pieceSize = targetRect ? Math.max(targetRect.width, targetRect.height) : 28;
+        const size = Math.max(42, pieceSize * 1.5);
+        const blue = '#7fc5db';
+        const layer = this.freezeFxLayer();
+        const node = this.freezeSnowflake(size, { fill: '#ffffff', stroke: blue, strokeWidth: 28 });
+        layer.appendChild(node);
+        const icon = node.firstElementChild;
+        const distance = Math.hypot(tx - sx, ty - sy);
+        const spin = Math.max(120, Math.min(720, distance * 1.15));
+        const anim = node.animate([
+            { transform: `translate(${sx}px, ${sy}px) scale(1)`, opacity: 0 },
+            { opacity: 1, offset: 0.06 },
+            { transform: `translate(${tx}px, ${ty}px) scale(1)`, opacity: 1 },
+        ], { duration: 380, easing: 'linear', fill: 'both' });
+        if (icon) {
+            icon.style.transformOrigin = '50% 50%';
+            icon.animate([
+                { transform: 'rotate(0deg)' },
+                { transform: `rotate(${spin}deg)` },
+            ], { duration: 380, easing: 'cubic-bezier(0.55, 0, 1, 1)', fill: 'both' });
+        }
+        await anim.finished.catch(() => { });
+        node.remove();
+        if (onImpact) onImpact();
+        await this.playFreezeBurst(tx, ty, blue, pieceSize);
+    }
+
+    async playFreezeBurst(x, y, color, pieceSize) {
+        const layer = this.freezeFxLayer();
+        const count = 12;
+        const nodes = [];
+        const plays = [];
+        for (let i = 0; i < count; i += 1) {
+            const node = this.freezeSnowflake(6 + Math.random() * 8, { fill: color });
+            layer.appendChild(node);
+            nodes.push(node);
+            const angle = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+            const distance = pieceSize * (0.7 + Math.random() * 0.9);
+            const ex = x + Math.cos(angle) * distance;
+            const ey = y + Math.sin(angle) * distance;
+            const spin = (Math.random() * 2 - 1) * 240;
+            const anim = node.animate([
+                { transform: `translate(${x}px, ${y}px) rotate(0deg) scale(1)`, opacity: 1 },
+                { transform: `translate(${ex}px, ${ey}px) rotate(${spin}deg) scale(0.25)`, opacity: 0 },
+            ], {
+                duration: 360 + Math.random() * 180,
+                delay: Math.random() * 40,
+                easing: 'cubic-bezier(0.1, 0.6, 0.3, 1)',
+                fill: 'both',
+            });
+            plays.push(anim.finished.catch(() => { }));
+        }
+        await Promise.all(plays);
+        nodes.forEach((node) => node.remove());
+    }
+
+    async playFreezeGunUse({ targetPlayer, chess, layers, onImpact = null }) {
+        layers = Number(layers) || 1;
+        const skillManager = window.gameInstance?.skillManager;
+        skillManager?.showFreezeGunIcon?.();
+        const gun = document.getElementById('freezeGunModeIcon');
+        const gunRect = gun?.getBoundingClientRect();
+        const gunColor = gun ? window.getComputedStyle(gun).color : '#bfeaff';
+        const center = gunRect
+            ? { x: gunRect.left + gunRect.width / 2, y: gunRect.top + gunRect.height / 2 }
+            : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        const count = Math.min(18, 2 + layers * 2);
+        const soundMs = audioManager.playFreezeChargeSound?.(layers) || 0;
+        const chargeMs = soundMs > 0 ? soundMs : 560 + layers * 70;
+        const cockCount = layers <= 2 ? 1 : (layers <= 4 ? 2 : 3);
+        const layer = this.freezeFxLayer();
+
+        if (gun) {
+            gun.classList.remove('pulse-animation');
+            gun.style.transformOrigin = '85% 50%';
+        }
+
+        const gunIconRect = gun?.querySelector('svg')?.getBoundingClientRect();
+        const anchor = gunIconRect && gunIconRect.width ? gunIconRect : gunRect;
+        const badgeX = Math.min(window.innerWidth - 18, anchor ? anchor.right + 10 : center.x + 44);
+        const badgeY = Math.max(18, anchor ? anchor.top + 10 : center.y - 24);
+        const badge = document.createElement('div');
+        badge.className = 'freeze-charge-count';
+        badge.innerHTML = '<span>1</span>';
+        const badgeText = badge.firstElementChild;
+        badge.style.color = gunColor;
+        badge.style.left = `${badgeX}px`;
+        badge.style.top = `${badgeY}px`;
+        layer.appendChild(badge);
+
+        const noteTimes = [143, 277, 357, 462, 577];
+        const cockTimes = cockCount === 1 ? [45] : (cockCount === 2 ? [45, 277] : [45, 277, 462]);
+        const cockDuration = Math.min(180, Math.max(100, chargeMs * 0.28));
+        const lastCockEnd = cockTimes[cockTimes.length - 1] + cockDuration;
+        const lastJumpAt = layers >= 2 ? noteTimes[layers - 2] : 0;
+        const launchAt = Math.max(chargeMs, lastCockEnd, lastJumpAt, 80);
+        const flakeSpan = Math.max(40, launchAt * 0.55);
+
+        for (let i = 0; i < count; i += 1) {
+            const node = this.freezeSnowflake(16 + Math.random() * 16);
+            node.style.color = gunColor;
+            layer.appendChild(node);
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 58 + Math.random() * 84;
+            const sx = center.x + Math.cos(angle) * radius;
+            const sy = center.y + Math.sin(angle) * radius;
+            const tx = badgeX;
+            const ty = badgeY;
+            const delay = (i / count) * flakeSpan;
+            const duration = Math.max(60, launchAt - delay - 18);
+            node.animate([
+                { transform: `translate(${sx}px, ${sy}px) scale(1)`, opacity: 0 },
+                { opacity: 1, offset: 0.16 },
+                { transform: `translate(${tx}px, ${ty}px) scale(0.22)`, opacity: 0 },
+            ], { duration, delay, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'both' })
+                .finished.then(() => node.remove()).catch(() => node.remove());
+        }
+
+        badge.animate([
+            { opacity: 0, transform: 'translate(-50%, -50%) scale(0.6)' },
+            { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: 0.18 },
+            { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+        ], { duration: launchAt, easing: 'ease-out', fill: 'both' });
+
+        const jumpDuration = Math.min(140, Math.max(70, launchAt * 0.2));
+        for (let n = 2; n <= layers; n += 1) {
+            const at = noteTimes[n - 2] || 0;
+            setTimeout(() => {
+                badgeText.textContent = String(n);
+                badgeText.animate([
+                    { transform: 'translateY(0) scale(1)' },
+                    { transform: 'translateY(-3px) scale(1.22)', offset: 0.45 },
+                    { transform: 'translateY(0) scale(1)' },
+                ], { duration: jumpDuration, easing: 'ease-out' });
+            }, at);
+        }
+
+        cockTimes.forEach((at) => setTimeout(() => this.cockFreezeGun(gun, cockDuration), at));
+
+        await wait(launchAt);
+        badge.remove();
+        this.cockFreezeGun(gun, cockDuration);
+        audioManager.playFreezeShootSound?.();
+        await this.playFreezeSnowProjectile(targetPlayer, chess, onImpact);
+        skillManager?.hideFreezeGunIcon?.();
+        skillManager?.restoreDiceIcon?.();
+        if (gun) {
+            gun.style.transformOrigin = '';
+            gun.style.transform = '';
+        }
+    }
+
     /**
      * 更新棋子阴影方向，使其在屏幕上始终朝下
      * @param {number} player - 玩家编号
@@ -587,6 +814,7 @@ class Animation {
                     chess.element.classList.toggle('chess-shield', Boolean(chess.shield));
                 }
                 this.syncShieldRotation(chess, baseRotation + positionRotation);
+                this.syncFreezeVisual(chess, baseRotation + positionRotation);
 
                 // 计算叠加偏移
                 const stackOffset = this.calculateStackOffset(player, chessIndex, chess.position);
@@ -805,10 +1033,12 @@ class Animation {
                     chess.element.classList.toggle('chess-shield', shielded);
                 }
                 // 拐角处棋子本身是转过的，带盾时对齐盾牌朝向
+                const baseRotation = { 1: 180, 2: 270, 3: 0, 4: 90 }[player] || 0;
+                const totalRotation = baseRotation + this.utils.getChessRotationAtPosition(chess.position);
                 if (shielded) {
-                    const baseRotation = { 1: 180, 2: 270, 3: 0, 4: 90 }[player] || 0;
-                    this.syncShieldRotation(chess, baseRotation + this.utils.getChessRotationAtPosition(chess.position));
+                    this.syncShieldRotation(chess, totalRotation);
                 }
+                this.syncFreezeVisual(chess, totalRotation);
                 // 只碰「现在是叠子」和「还挂着旧样式」的棋子，其余不动，免得打断正在跑的动画
                 if (stacked || chess.element.classList.contains('chess-stacked')) {
                     this.updateChessPosition(player, i, null, true);

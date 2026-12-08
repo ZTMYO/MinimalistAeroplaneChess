@@ -834,7 +834,8 @@ class MultiplayerGameManager {
                 happy: Boolean(archive.happy),
                 skillMode: Boolean(archive.skillMode),
                 startEnergy: Number(archive.startEnergy) || 0,
-                maxEnergy: Number(archive.maxEnergy) || 0
+                maxEnergy: Number(archive.maxEnergy) || 0,
+                enabledItems: archive.enabledItems,
             });
             // 补跑的是历史：称号只补进战报，别当成刚拿到的弹一遍（静默窗口里结算）
             for (let index = 0; index < archive.actions.length; index += 1) {
@@ -967,7 +968,7 @@ class MultiplayerGameManager {
             if (data.gameData) {
                 this.restoreAuxState(data.gameData);
                 // 中途进来观战：称号统计只在本地按事件累加，得把这一局补跑一遍才有
-                this.rebuildSpectateTitles(this.gameSessionId);
+                this._spectateTitlesRebuild = this.rebuildSpectateTitles(this.gameSessionId);
                 
                 // 确保触发全员就绪逻辑，让观战可以解除等待遮罩
                 if (window.audioManager) {
@@ -1281,6 +1282,12 @@ class MultiplayerGameManager {
     async _applyGameSnapshot(data, { skipAnimation = false } = {}) {
         const gs = gameState;
         if (!gs) return;
+
+        if (this.isSpectator && this._spectateTitlesRebuild) {
+            const rebuild = this._spectateTitlesRebuild;
+            this._spectateTitlesRebuild = null;
+            await rebuild;
+        }
 
         if (typeof gs.setIsOnlineMultiplayer === 'function') {
             gs.setIsOnlineMultiplayer(true);
@@ -1879,6 +1886,7 @@ class MultiplayerGameManager {
             // 清除传送门模式（如果存在）
             if (window.gameInstance) {
                 window.gameInstance.isTeleportMode = false;
+                window.gameInstance.isFreezeMode = false;
             }
 
             // 恢复骰子显示（清除传送门图标和遥控骰子特效）
@@ -2004,6 +2012,7 @@ class MultiplayerGameManager {
             maxCollideInMove: { ...gs.titleStats.maxCollideInMove },
             bounceSteps: { ...gs.titleStats.bounceSteps },
             trapHits: { ...gs.titleStats.trapHits },
+            freezeSixes: { ...gs.titleStats.freezeSixes },
             revengeKills: { ...gs.titleStats.revengeKills },
             // 道具模式称号数据
             maxTeleportDistance: { ...gs.titleStats.maxTeleportDistance },
@@ -2058,6 +2067,7 @@ class MultiplayerGameManager {
         if (titleStats.maxCollideInMove) gs.titleStats.maxCollideInMove = titleStats.maxCollideInMove;
         if (titleStats.bounceSteps) gs.titleStats.bounceSteps = titleStats.bounceSteps;
         if (titleStats.trapHits) gs.titleStats.trapHits = titleStats.trapHits;
+        if (titleStats.freezeSixes) gs.titleStats.freezeSixes = titleStats.freezeSixes;
         if (titleStats.revengeKills) gs.titleStats.revengeKills = titleStats.revengeKills;
         if (titleStats.maxTeleportDistance) gs.titleStats.maxTeleportDistance = titleStats.maxTeleportDistance;
         if (titleStats.maxMoveDistance) gs.titleStats.maxMoveDistance = titleStats.maxMoveDistance;
@@ -2172,6 +2182,7 @@ class MultiplayerGameManager {
                         if (ts.polyhedralMax) window.gameState.titleStats.polyhedralMax = ts.polyhedralMax;
                         if (ts.polyhedralMin) window.gameState.titleStats.polyhedralMin = ts.polyhedralMin;
                         if (ts.skillUseCount) window.gameState.titleStats.skillUseCount = ts.skillUseCount;
+                        if (ts.freezeSixes) window.gameState.titleStats.freezeSixes = ts.freezeSixes;
                         // 其他统计
                         if (ts.totalDistance) window.gameState.totalDistance = ts.totalDistance;
                         if (ts.totalEnergyGained) window.gameState.totalEnergyGained = ts.totalEnergyGained;
@@ -2312,6 +2323,7 @@ class MultiplayerGameManager {
                         if (ts.polyhedralMax) window.gameState.titleStats.polyhedralMax = ts.polyhedralMax;
                         if (ts.polyhedralMin) window.gameState.titleStats.polyhedralMin = ts.polyhedralMin;
                         if (ts.skillUseCount) window.gameState.titleStats.skillUseCount = ts.skillUseCount;
+                        if (ts.freezeSixes) window.gameState.titleStats.freezeSixes = ts.freezeSixes;
                         if (ts.totalDistance) window.gameState.totalDistance = ts.totalDistance;
                         if (ts.totalEnergyGained) window.gameState.totalEnergyGained = ts.totalEnergyGained;
                         if (ts.skillUsage) window.gameState.skillUsage = ts.skillUsage;

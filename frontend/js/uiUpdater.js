@@ -1,9 +1,9 @@
-﻿﻿import { gameState } from './gameState.js';
+﻿﻿﻿﻿import { gameState } from './gameState.js';
 import { progressDisplay } from './progressDisplay.js';
 import { defeatCountDisplay } from './defeatCountDisplay.js';
 import { DICE_SYMBOLS } from './utils.js';
 import { engineAdapter } from './engineAdapter.js';
-import { cellOf, RING_LEN } from '../../shared/engine.mjs';
+import { BASE, cellOf, RING_LEN } from '../../shared/engine.mjs';
 
 class UIUpdater {
     constructor() {
@@ -82,6 +82,30 @@ class UIUpdater {
         document.getElementById('board-svg')?.classList.remove('trap-focus');
     }
 
+    legalFreezeTargets() {
+        const state = engineAdapter.state;
+        if (!state) return [];
+        const out = [];
+        for (const id of state.order) {
+            if (id === state.currentPlayer) continue;
+            state.players[id].chesses.forEach((chess, index) => {
+                if (chess.finished || chess.pos === BASE) return;
+                if (chess.shield || (Number(chess.freeze) || 0) > 0) return;
+                out.push({ player: id, index });
+            });
+        }
+        return out;
+    }
+
+    updateFreezeHighlights() {
+        document.querySelectorAll('#board-svg use.chess-freeze-target')
+            .forEach((element) => element.classList.remove('chess-freeze-target'));
+        if (!window.gameInstance?.isFreezeMode) return;
+        this.legalFreezeTargets().forEach(({ player, index }) => {
+            gameState.playerChess[player]?.[index]?.element?.classList.add('chess-freeze-target');
+        });
+    }
+
     // 更新UI界面
     updateUI() {
         // 如果是观战模式，跳过某些交互相关的UI更新
@@ -115,6 +139,7 @@ class UIUpdater {
             animation.syncTrapsFromState();
         }
         this.updateTrapHighlights();
+        this.updateFreezeHighlights();
 
         // 更新进度显示
         this.updateProgressDisplay();
@@ -132,8 +157,8 @@ class UIUpdater {
      */
     clearAllGlows() {
         // 清除棋子高亮
-        document.querySelectorAll('.chess-movable, .animating').forEach(el => {
-            el.classList.remove('chess-movable', 'animating');
+        document.querySelectorAll('.chess-movable, .animating, .chess-freeze-target').forEach(el => {
+            el.classList.remove('chess-movable', 'animating', 'chess-freeze-target');
         });
 
         // 清除起点发光
@@ -150,6 +175,14 @@ class UIUpdater {
         const pauseIndicator = document.getElementById('pauseIndicator');
         if (!diceDisplay) return;
 
+        const freezeIcon = document.getElementById('freezeGunModeIcon');
+        if (freezeIcon && freezeIcon.style.display !== 'none') {
+            const freezeActive = Boolean(window.gameInstance?.isFreezeMode)
+                || window.gameInstance?.skillManager?._itemState?.pendingItem === 'freeze-gun'
+                || freezeIcon.dataset.active === 'true';
+            if (!freezeActive) freezeIcon.style.display = 'none';
+        }
+
         // 定义比普通骰子优先级更高、共用中心位置的UI元素ID及其描述
         // （遥控骰子的选点面板不在其中：面板开在骰子下方，骰子留在原位正常演动画）
         const highPriorityUIElements = [
@@ -159,6 +192,7 @@ class UIUpdater {
             { id: 'teleportIcon', name: '传送门图标' },
             { id: 'shieldIcon', name: '护盾图标' },
             { id: 'trapModeIcon', name: '陷阱图标' },
+            { id: 'freezeGunModeIcon', name: '冰冻枪图标' },
             { id: 'mysteryBoxIcon', name: '盲盒图标' }
         ];
 
@@ -436,26 +470,28 @@ class UIUpdater {
         const teleportMode = Boolean(window.gameInstance && window.gameInstance.isTeleportMode);
         // 护盾待选子：只能选主轨道上的己方棋子，已带盾的不能再选
         const shieldMode = Boolean(window.gameInstance && window.gameInstance.isShieldMode);
+        const freezeMode = Boolean(window.gameInstance && window.gameInstance.isFreezeMode);
 
         // 无人机在主环上时，选子阶段和普通棋子一样可点；传送门选目标时也能点
         const droneElement = document.getElementById('dronePiece');
         if (droneElement) {
-            const droneSelectable = !shieldMode
+            const droneSelectable = !shieldMode && !freezeMode
                 && Number.isInteger(gameState.droneCell)
                 && (teleportMode || gameState.getGamePhase() === 'selecting');
             droneElement.classList.toggle('chess-movable', droneSelectable);
         }
 
         // 其余情况只有在选择棋子阶段（selecting）才显示高亮提示
-        if (!teleportMode && !shieldMode && gameState.getGamePhase() !== 'selecting') {
+        if (!teleportMode && !shieldMode && !freezeMode && gameState.getGamePhase() !== 'selecting') {
             return;
         }
+        if (freezeMode) return;
 
         // 为可移动的棋子添加高亮
         playerChess[currentPlayer].forEach((chess, index) => {
             let highlightable;
             if (shieldMode) {
-                highlightable = chess.position >= 1 && chess.position < 51 && !chess.finished && !chess.shield;
+                highlightable = chess.position >= 1 && chess.position < 51 && !chess.finished && !chess.shield && !(Number(chess.freeze) || 0);
             } else if (teleportMode) {
                 highlightable = chess.position !== -1 && !chess.finished;
             } else {

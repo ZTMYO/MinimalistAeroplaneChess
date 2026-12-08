@@ -107,8 +107,8 @@ class EngineAdapter {
                 if (!item) return;
                 chess.pos = item.position;
                 chess.finished = Boolean(item.finished);
-                // 护盾随快照还原
                 chess.shield = Boolean(item.shield);
+                chess.freeze = Number(item.freeze) || 0;
             });
         }
 
@@ -274,6 +274,10 @@ class EngineAdapter {
         return this._apply({ type: 'trap', cell });
     }
 
+    freeze(targetPlayer, chessIndex) {
+        return this._apply({ type: 'freeze', targetPlayer, chessIndex });
+    }
+
     skip(reason = null) {
         return this._apply({ type: 'skip', reason });
     }
@@ -436,6 +440,7 @@ class EngineAdapter {
                 target.position = chess.pos;
                 target.finished = chess.finished;
                 target.shield = Boolean(chess.shield);
+                target.freeze = Number(chess.freeze) || 0;
             });
             if (gameState.totalDistance) {
                 gameState.totalDistance[id] = player.totalDistance;

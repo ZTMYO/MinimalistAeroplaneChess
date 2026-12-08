@@ -102,6 +102,9 @@ class BotController {
             case 'trap':
                 await chessPiece?.handleEngineTrap?.(player, action.cell);
                 return;
+            case 'freeze':
+                await chessPiece?.handleEngineFreeze?.(action.targetPlayer, action.chessIndex);
+                return;
             default:
                 return;
         }

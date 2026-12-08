@@ -30,6 +30,7 @@ const SCORE = {
     shieldBreak: 40,
     droneDown: 160,
     trapHit: 900,
+    thaw: 18,
 };
 
 /** 该玩家还有几块没到终点 */
@@ -114,6 +115,7 @@ function scoreMove(state, player, chessIndex, dice, options = {}) {
         if (event.type === 'trap_trigger' && (event.targetPlayer === player || (event.drone && event.player !== player))) {
             score -= SCORE.trapHit;
         }
+        if (event.type === 'thaw') score -= SCORE.thaw + (event.spent || 0) * 8;
         if (event.type === 'jump') score += SCORE.jump;
         if (event.type === 'fly') score += SCORE.fly;
         if (event.type === 'collision_bonus') {
@@ -288,10 +290,25 @@ function shieldThreats(state, player, chessIndex) {
 function shieldPick(state, player) {
     const chess = state.players[player].chesses
         .map((item, index) => ({ item, index }))
-        .filter(({ item }) => !item.finished && item.pos >= 1 && item.pos < RUNWAY_START && !item.shield)
+        .filter(({ item }) => !item.finished && item.pos >= 1 && item.pos < RUNWAY_START && !item.shield && !(Number(item.freeze) || 0))
         .map(({ item, index }) => ({ item, index, threats: shieldThreats(state, player, index) }))
         .sort((a, b) => b.threats - a.threats || b.item.pos - a.item.pos)[0];
     return chess ? { chessIndex: chess.index, threats: chess.threats } : null;
+}
+
+function freezePick(state, player) {
+    let best = null;
+    for (const id of state.order) {
+        if (id === player) continue;
+        state.players[id].chesses.forEach((chess, index) => {
+            if (chess.finished || chess.pos === BASE) return;
+            if ((Number(chess.freeze) || 0) > 0) return;
+            if (chess.shield) return;
+            const progress = chessProgress(chess.pos);
+            if (!best || progress > best.progress) best = { targetPlayer: id, chessIndex: index, progress };
+        });
+    }
+    return best;
 }
 
 /**
@@ -345,6 +362,11 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
             && onTrackCount(state, player) >= 2 && shieldTarget && shieldTarget.threats > 0) {
             return { type: 'item', item: 'shield' };
         }
+        const freezeTarget = freezePick(state, player);
+        if (freezeTarget && freezeTarget.progress >= 45
+            && energy >= ITEM_COSTS['freeze-gun'] && isItemEnabled(state, 'freeze-gun')) {
+            return { type: 'item', item: 'freeze-gun' };
+        }
     }
 
     // 买下的道具还欠一次落地（人类买了道具被托管时也要替他把这一手走完，所以不看难度）
@@ -360,6 +382,11 @@ export function chooseAction(state, player, { rng = Math.random, difficulty = 'h
         if (state.pendingItem.item === 'shield') {
             const target = shieldPick(state, player);
             if (target) return { type: 'shield', chessIndex: target.chessIndex };
+        }
+        if (state.pendingItem.item === 'freeze-gun') {
+            const target = freezePick(state, player);
+            if (target) return { type: 'freeze', targetPlayer: target.targetPlayer, chessIndex: target.chessIndex };
+            return { type: 'item', item: null };
         }
         if (state.pendingItem.item === 'trap') {
             const cell = trapPlacementCell(state, player);

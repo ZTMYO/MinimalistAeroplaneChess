@@ -6,8 +6,8 @@ import { ITEMS, normalizeEnabledItems } from './items.mjs';
 
 export const REPLAY_FORMAT = 1;
 
-const ACTION_CODES = { roll: 0, move: 1, item: 2, skip: 3, teleport: 4, shield: 5, drone: 6, trap: 7 };
-const ACTION_NAMES = ['roll', 'move', 'item', 'skip', 'teleport', 'shield', 'drone', 'trap'];
+const ACTION_CODES = { roll: 0, move: 1, item: 2, skip: 3, teleport: 4, shield: 5, drone: 6, trap: 7, freeze: 8 };
+const ACTION_NAMES = ['roll', 'move', 'item', 'skip', 'teleport', 'shield', 'drone', 'trap', 'freeze'];
 const RAW_CODE = 9;
 
 // 号位由注册表声明：既有 1~4 不能挪动，新道具只能往后追加
@@ -42,6 +42,8 @@ function buildActionTuple(action = {}) {
             return [code];
         case 'trap':
             return [code, action.cell || 0];
+        case 'freeze':
+            return [code, action.targetPlayer || 0, action.chessIndex || 0];
         case 'item':
             return [2, ITEM_CODES[action.item] || 0];
         case 'skip':
@@ -75,6 +77,8 @@ export function decodeReplayAction(tuple = []) {
             return { type: 'drone' };
         case 'trap':
             return { type: 'trap', cell: a };
+        case 'freeze':
+            return { type: 'freeze', targetPlayer: a, chessIndex: b };
         case 'item':
             // 未知号位返回 null，由调用方当作「这一手读不出来」跳过；绝不能降级成取消道具
             return ITEM_NAMES[a] ? { type: 'item', item: ITEM_NAMES[a] } : null;

@@ -44,6 +44,11 @@ class ChessPiece {
             return;
         }
 
+        if (window.gameInstance && window.gameInstance.isFreezeMode) {
+            this.handleFreezeMove(player, chessIndex);
+            return;
+        }
+
         // 检查是否是护盾模式（选一颗己方棋子挂盾）
         if (window.gameInstance && window.gameInstance.isShieldMode) {
             if (player !== this.gameState.currentPlayer) return;
@@ -287,6 +292,10 @@ class ChessPiece {
             notify('该棋子已开启护盾！');
             return;
         }
+        if ((Number(chess.freeze) || 0) > 0) {
+            notify('该棋子已被冰冻，无法开启护盾！');
+            return;
+        }
 
         this.exitShieldMode();
 
@@ -340,6 +349,67 @@ class ChessPiece {
     /** 退出护盾选子模式 */
     exitShieldMode({ notifyServer = false } = {}) {
         window.gameInstance?.skillManager?.exitShieldMode({ notifyServer });
+    }
+
+    async handleFreezeMove(player, chessIndex) {
+        const chess = this.gameState.playerChess[player] && this.gameState.playerChess[player][chessIndex];
+        if (!chess) return;
+
+        const notify = (text) => {
+            import('./skillManager.js').then(module => module.skillManager?.showNotification(text));
+        };
+        if (player === this.gameState.currentPlayer) {
+            notify('只能选择对手的棋子！');
+            return;
+        }
+        if (chess.finished || chess.position === -1) {
+            notify('只能选择不在基地的对手棋子！');
+            return;
+        }
+        if ((Number(chess.freeze) || 0) > 0) {
+            notify('该棋子已被冰冻！');
+            return;
+        }
+        if (chess.shield) {
+            notify('该棋子已开启护盾，无法冰冻！');
+            return;
+        }
+
+        this.exitFreezeMode();
+
+        if (this.gameState.isOnlineMultiplayer &&
+            window.gameInstance && window.gameInstance.multiplayerGameManager) {
+            this.gameState.setChessMoving(true);
+            window.gameInstance.multiplayerGameManager.sendIntent({ type: 'freeze', targetPlayer: player, chessIndex });
+            return;
+        }
+
+        await this.handleEngineFreeze(player, chessIndex);
+    }
+
+    async handleEngineFreeze(targetPlayer, chessIndex) {
+        const player = this.gameState.currentPlayer;
+        this.exitFreezeMode();
+        this.gameState.setChessMoving(true);
+        try {
+            const { events } = engineAdapter.freeze(targetPlayer, chessIndex);
+            await enginePlayback.play(events);
+            engineAdapter.projectTo(this.gameState);
+            this.gameState.canReroll = false;
+            this.handleMoveComplete(player);
+            this.uiUpdater.updateUI();
+        } catch (error) {
+            console.error('引擎拒绝本次冰冻枪:', error);
+            import('./skillManager.js').then(module => module.skillManager?.showNotification(error.message));
+            engineAdapter.projectTo(this.gameState);
+            this.uiUpdater.updateUI();
+        } finally {
+            this.gameState.setChessMoving(false);
+        }
+    }
+
+    exitFreezeMode({ notifyServer = false } = {}) {
+        window.gameInstance?.skillManager?.exitFreezeMode({ notifyServer });
     }
 
     async handleTrapPlacement(cell) {

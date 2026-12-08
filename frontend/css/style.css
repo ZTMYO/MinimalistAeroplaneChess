@@ -1139,7 +1139,8 @@ body {
 #mysteryBoxIcon svg,
 #teleportIcon svg,
 #shieldIcon svg,
-#trapModeIcon svg {
+#trapModeIcon svg,
+#freezeGunModeIcon svg {
     width: 65px;
     height: 65px;
 }
@@ -1349,7 +1350,8 @@ body {
 /* 传送门 / 护盾 / 陷阱图标样式（共用同一套居中容器与脉冲提示） */
 #teleportIcon,
 #shieldIcon,
-#trapModeIcon {
+#trapModeIcon,
+#freezeGunModeIcon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1364,7 +1366,8 @@ body {
 
 #teleportIcon svg,
 #shieldIcon svg,
-#trapModeIcon svg {
+#trapModeIcon svg,
+#freezeGunModeIcon svg {
     width: 60px;
     height: 60px;
 }
@@ -1372,25 +1375,29 @@ body {
 /* 传送门 / 护盾 / 陷阱玩家颜色 */
 #teleportIcon.player-1-border,
 #shieldIcon.player-1-border,
-#trapModeIcon.player-1-border {
+#trapModeIcon.player-1-border,
+#freezeGunModeIcon.player-1-border {
     color: var(--player-1-border);
 }
 
 #teleportIcon.player-2-border,
 #shieldIcon.player-2-border,
-#trapModeIcon.player-2-border {
+#trapModeIcon.player-2-border,
+#freezeGunModeIcon.player-2-border {
     color: var(--player-2-border);
 }
 
 #teleportIcon.player-3-border,
 #shieldIcon.player-3-border,
-#trapModeIcon.player-3-border {
+#trapModeIcon.player-3-border,
+#freezeGunModeIcon.player-3-border {
     color: var(--player-3-border);
 }
 
 #teleportIcon.player-4-border,
 #shieldIcon.player-4-border,
-#trapModeIcon.player-4-border {
+#trapModeIcon.player-4-border,
+#freezeGunModeIcon.player-4-border {
     color: var(--player-4-border);
 }
 
@@ -2009,6 +2016,60 @@ use[href="#checkmark"] {
     --airplane-opacity: 1;
 }
 
+.chess-freeze-icon {
+    transform: translate(16.5px, 16.5px) rotate(var(--chess-freeze-rotation, 0deg));
+}
+
+.chess-frozen {
+    --airplane-opacity: 0;
+    --chess-freeze-icon-opacity: 0.9;
+}
+
+.chess-frozen.chess-movable {
+    --airplane-opacity: 0;
+}
+
+.chess-freeze-target {
+    --airplane-opacity: 1;
+    cursor: pointer;
+}
+
+.freeze-fx-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.freeze-snowflake {
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: #bfeaff;
+    will-change: transform, opacity;
+}
+
+.freeze-snowflake svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.freeze-charge-count {
+    position: absolute;
+    z-index: 1;
+    color: #e8fbff;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1;
+    will-change: transform, opacity;
+}
+
+.freeze-charge-count span {
+    display: inline-block;
+}
+
 .drone-piece {
     --airplane-opacity: 0;
     --chess-drone-icon-opacity: 0.5;
@@ -2239,6 +2300,8 @@ use[href="#checkmark"] {
     line-height: 1.4;
     font-size: 14px;
     word-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     color: var(--text-primary);
 }
 
@@ -2277,6 +2340,9 @@ use[href="#checkmark"] {
     color: var(--text-primary);
     padding: 3px 4px;
     display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 /* 系统消息文字样式 */
@@ -2508,6 +2574,7 @@ use[href="#checkmark"] {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 10px 15px 15px 15px;
     box-sizing: border-box;
 }
@@ -2537,6 +2604,8 @@ use[href="#checkmark"] {
     line-height: 1.4;
     font-size: 14px;
     word-wrap: break-word;
+    overflow-wrap: anywhere;
+    word-break: break-word;
     color: var(--text-primary);
 }
 
@@ -7555,6 +7624,7 @@ use[href="#checkmark"] {
     /* 调整传送门和盲盒图标 */
     #teleportIcon,
     #trapModeIcon,
+    #freezeGunModeIcon,
     #mysteryBoxIcon {
         height: 80px;
         width: 100px;
@@ -7563,6 +7633,7 @@ use[href="#checkmark"] {
 
     #teleportIcon svg,
     #trapModeIcon svg,
+    #freezeGunModeIcon svg,
     #mysteryBoxIcon svg {
         width: 48px;
         height: 48px;
@@ -7854,6 +7925,7 @@ use[href="#checkmark"] {
 
     /* 移动端传送门和盲盒图标 */
     #teleportIcon,
+    #freezeGunModeIcon,
     #mysteryBoxIcon {
         height: 75px;
         width: 100px;

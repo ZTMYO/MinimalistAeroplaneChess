@@ -129,6 +129,7 @@ class GameState {
             blockCount: { 1: 0, 2: 0, 3: 0, 4: 0 },           // 用叠子阻挡对手的次数
             shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },         // 护盾阻挡对手的次数（金钟罩）
             trapHits: { 1: 0, 2: 0, 3: 0, 4: 0 },             // 陷阱触发次数（蛛丝马迹）
+            freezeSixes: { 1: 0, 2: 0, 3: 0, 4: 0 },          // 冰冻枪冻出 6 层的次数（霜华乍现）
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 连续无法起飞的次数
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },   // 历史最长连续1点（连击断了也留着）
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 历史最长连续无法起飞
@@ -177,6 +178,7 @@ class GameState {
                     position: -1, // position: -1表示在起始区域
                     element: null,
                     finished: false,
+                    freeze: 0,
                     lastLandPos: -1 // 初始化最后落位位置标识
                 });
             }
@@ -331,13 +333,17 @@ class GameState {
         // 中立无人机的位置（主环绝对格号 1~52），没有就是 null
         this.droneCell = null;
         this.traps = [];
-        if (window.gameInstance) window.gameInstance.isTrapMode = false;
+        if (window.gameInstance) {
+            window.gameInstance.isTrapMode = false;
+            window.gameInstance.isFreezeMode = false;
+        }
 
         // 重置所有棋子状态
         for (let player = 1; player <= 4; player++) {
             for (let i = 0; i < this.pieceCount; i++) {
                 this.playerChess[player][i].position = -1;
                 this.playerChess[player][i].finished = false;
+                this.playerChess[player][i].freeze = 0;
                 // 保留element引用，不重置
             }
         }
@@ -376,6 +382,7 @@ class GameState {
             blockCount: { 1: 0, 2: 0, 3: 0, 4: 0 },
             shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },
             trapHits: { 1: 0, 2: 0, 3: 0, 4: 0 },
+            freezeSixes: { 1: 0, 2: 0, 3: 0, 4: 0 },
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
@@ -565,6 +572,11 @@ class GameState {
         this.titleStats.trapHits[player] += 1;
     }
 
+    recordFreezeSix(player) {
+        if (!this.titleStats.freezeSixes || this.titleStats.freezeSixes[player] === undefined) return;
+        this.titleStats.freezeSixes[player] += 1;
+    }
+
     // 记录起飞尝试结果（用于称号统计）
     recordTakeoffAttempt(player, success) {
         if (success) {
@@ -661,6 +673,7 @@ class GameState {
             window.gameInstance.isTeleportMode = false;
             window.gameInstance.isShieldMode = false;
             window.gameInstance.isTrapMode = false;
+            window.gameInstance.isFreezeMode = false;
             // 恢复骰子显示
             if (window.gameInstance.skillManager) {
                 window.gameInstance.skillManager.restoreDiceIcon();
@@ -1305,6 +1318,7 @@ class GameState {
         const centerUIElements = [
             'polyhedralDiceDisplay',
             'teleportIcon',
+            'freezeGunModeIcon',
             'mysteryBoxIcon',
             'diceSelectionPanel'
         ];
@@ -1347,6 +1361,7 @@ class GameState {
         const centerUIElements = [
             'polyhedralDiceDisplay',
             'teleportIcon',
+            'freezeGunModeIcon',
             'mysteryBoxIcon',
             'diceSelectionPanel'
         ];

@@ -15,6 +15,7 @@ import { enginePlayback } from './enginePlayback.js';
 const TELEPORT_PROMPT_KEY = 'item-teleport-prompt';
 const SHIELD_PROMPT_KEY = 'item-shield-prompt';
 const TRAP_PROMPT_KEY = 'item-trap-prompt';
+const FREEZE_PROMPT_KEY = 'item-freeze-prompt';
 
 class SkillManager {
     constructor() {
@@ -289,6 +290,11 @@ class SkillManager {
             return;
         }
 
+        if (skillId === 'freeze-gun' && !this.hasFreezeCandidate(localPlayer)) {
+            this.showNotification('没有可冰冻的对手棋子！');
+            return;
+        }
+
         if (skillId === 'drone') {
             if (gameState.isHappyMode()) {
                 this.showNotification('欢乐模式不支持无人机');
@@ -328,8 +334,29 @@ class SkillManager {
     hasShieldCandidate(player) {
         const playerChess = gameState.getPlayerChess()[player] || [];
         return playerChess.some((chess) => (
-            !chess.finished && chess.position >= 1 && chess.position < 51 && !chess.shield
+            !chess.finished && chess.position >= 1 && chess.position < 51
+            && !chess.shield && !(Number(chess.freeze) || 0)
         ));
+    }
+
+    getFreezeCandidates(player) {
+        const state = engineAdapter.state;
+        if (!state) return [];
+        const me = player ?? state.currentPlayer;
+        const out = [];
+        for (const id of state.order) {
+            if (id === me) continue;
+            state.players[id].chesses.forEach((chess, index) => {
+                if (chess.finished || chess.pos === -1) return;
+                if (chess.shield || (Number(chess.freeze) || 0) > 0) return;
+                out.push({ player: id, chessIndex: index });
+            });
+        }
+        return out;
+    }
+
+    hasFreezeCandidate(player) {
+        return this.getFreezeCandidates(player).length > 0;
     }
 
     /**
@@ -345,7 +372,7 @@ class SkillManager {
 
         const localSoundItems = gameState.getIsOnlineMultiplayer()
             ? ['polyhedral-dice']
-            : ['remote-dice', 'teleport', 'shield', 'polyhedral-dice', 'trap'];
+            : ['remote-dice', 'teleport', 'shield', 'polyhedral-dice', 'trap', 'freeze-gun'];
         if (audioManager && localSoundItems.includes(skillId)) {
             audioManager.playSkillSound();
         }
@@ -372,6 +399,9 @@ class SkillManager {
                 break;
             case 'trap':
                 this.activateTrap(player);
+                break;
+            case 'freeze-gun':
+                this.activateFreezeGun(player);
                 break;
             default:
                 console.warn(`未知的道具: ${skillId}`);
@@ -441,9 +471,15 @@ class SkillManager {
         dismissMessage(TELEPORT_PROMPT_KEY);
         dismissMessage(SHIELD_PROMPT_KEY);
         dismissMessage(TRAP_PROMPT_KEY);
-        if (window.gameInstance) window.gameInstance.isTrapMode = false;
+        dismissMessage(FREEZE_PROMPT_KEY);
+        if (window.gameInstance) {
+            window.gameInstance.isTrapMode = false;
+            window.gameInstance.isFreezeMode = false;
+        }
         window.gameInstance?.uiUpdater?.clearTrapHighlights?.();
+        window.gameInstance?.uiUpdater?.updateFreezeHighlights?.();
         this.hideTrapIcon();
+        this.hideFreezeGunIcon();
         // 撤掉遥控骰子：骰面收回默认状态
         gameState.isRemoteDice = false;
         document.getElementById('diceDisplay')?.classList.remove('remote-dice');
@@ -701,6 +737,51 @@ class SkillManager {
 
         if (notifyServer) window.gameInstance.skillManager?.cancelItem();
         window.gameInstance.skillManager?.restoreDiceIcon();
+    }
+
+    activateFreezeGun(player) {
+        if (!this.buyItem('freeze-gun')) return;
+
+        const localPlayerDecides = !window.botController || !window.botController.isCurrentPlayerBot();
+        const targets = this.getFreezeCandidates(player);
+        if (localPlayerDecides && targets.length === 1 && window.gameInstance?.chessPiece) {
+            const target = targets[0];
+            window.gameInstance.chessPiece.handleFreezeMove(target.player, target.chessIndex);
+            return;
+        }
+
+        this.showFreezeGunIcon();
+
+        if (window.gameInstance && localPlayerDecides) {
+            window.gameInstance.isFreezeMode = true;
+        }
+
+        if (localPlayerDecides) {
+            gameState.setGamePhase('selecting');
+            gameState.setDiceValue(996);
+            window.gameInstance?.uiUpdater?.updateUI?.();
+            this.showNotification('冰冻枪已激活！选择一颗对手棋子', { key: FREEZE_PROMPT_KEY, sticky: true });
+        }
+
+        if (window.gameInstance && window.gameInstance.dice && window.gameInstance.dice.triggerBotOperationIfNeeded) {
+            window.gameInstance.dice.triggerBotOperationIfNeeded();
+        }
+    }
+
+    exitFreezeMode({ notifyServer = false } = {}) {
+        if (window.gameInstance) {
+            window.gameInstance.isFreezeMode = false;
+        }
+        dismissMessage(FREEZE_PROMPT_KEY);
+        window.gameInstance?.uiUpdater?.updateFreezeHighlights?.();
+
+        if (gameState.getIsOnlineMultiplayer()) {
+            if (notifyServer) this.cancelItem();
+            return;
+        }
+
+        if (notifyServer) this.cancelItem();
+        this.restoreDiceIcon();
     }
 
     /**
@@ -1272,6 +1353,49 @@ class SkillManager {
         shieldIcon.style.animation = '';
     }
 
+    showFreezeGunIcon() {
+        const diceDisplay = document.getElementById('diceDisplay');
+        if (!diceDisplay) return;
+
+        diceDisplay.style.display = 'none';
+
+        const currentPlayer = gameState.getCurrentPlayer();
+
+        let freezeIcon = document.getElementById('freezeGunModeIcon');
+        if (!freezeIcon) {
+            freezeIcon = document.createElement('div');
+            freezeIcon.id = 'freezeGunModeIcon';
+            freezeIcon.innerHTML = itemIconSvg('freeze-gun');
+            diceDisplay.parentNode.insertBefore(freezeIcon, diceDisplay);
+        }
+
+        const wantedClass = `dice-icon dice-icon-centered player-${currentPlayer}-border pulse-animation`;
+        if (freezeIcon.className !== wantedClass) {
+            freezeIcon.className = wantedClass;
+        }
+
+        const chatInputArea = document.getElementById('chatInputArea');
+        const isChatInputVisible = chatInputArea && chatInputArea.style.display === 'flex';
+        freezeIcon.dataset.active = 'true';
+        if (isChatInputVisible) {
+            freezeIcon.style.display = 'none';
+            freezeIcon.dataset.shouldShow = 'true';
+        } else {
+            delete freezeIcon.dataset.hiddenByPause;
+            freezeIcon.style.display = 'flex';
+        }
+    }
+
+    hideFreezeGunIcon() {
+        dismissMessage(FREEZE_PROMPT_KEY);
+        const freezeIcon = document.getElementById('freezeGunModeIcon');
+        if (!freezeIcon) return;
+        freezeIcon.style.display = 'none';
+        delete freezeIcon.dataset.active;
+        delete freezeIcon.dataset.hiddenByPause;
+        freezeIcon.style.animation = '';
+    }
+
     /** 显示陷阱图标（选格阶段占用骰子位置，和传送门同一套脉冲提示） */
     showTrapIcon() {
         const diceDisplay = document.getElementById('diceDisplay');
@@ -1319,6 +1443,7 @@ class SkillManager {
         this.hideTeleportIcon();
         this.hideShieldIcon();
         this.hideTrapIcon();
+        this.hideFreezeGunIcon();
 
         // 数字牌还在展示点数时先留着，收完自己会把骰子亮回来
         const polyhedralPending = this.hidePolyhedralDice();
@@ -1401,6 +1526,21 @@ class SkillManager {
 
         if (!trapPending) this.hideTrapIcon();
 
+        const freezePending = pendingItem === 'freeze-gun';
+        if (window.gameInstance) {
+            window.gameInstance.isFreezeMode = freezePending && localTurn;
+        }
+        if (freezePending && localTurn) {
+            gameState.setGamePhase?.('selecting');
+            gameState.setDiceValue?.(996);
+            if (!window.botController || !window.botController.isCurrentPlayerBot()) {
+                this.showNotification('冰冻枪已激活！选择一颗对手棋子', { key: FREEZE_PROMPT_KEY, sticky: true });
+            }
+        } else if (!freezePending || !localTurn) {
+            dismissMessage(FREEZE_PROMPT_KEY);
+            window.gameInstance?.uiUpdater?.updateFreezeHighlights?.();
+        }
+        if (!freezePending) this.hideFreezeGunIcon();
         // 中央位置四选一：传送门图标 / 遥控骰子选点面板 / 多面骰子数字牌 / 普通骰子
         if (teleportPending) {
             this.removeDiceSelectionPanel();
@@ -1419,6 +1559,12 @@ class SkillManager {
             this.hideTeleportIcon();
             this.hideShieldIcon();
             this.showTrapIcon();
+        } else if (freezePending) {
+            this.removeDiceSelectionPanel();
+            this.hidePolyhedralDice();
+            this.hideTeleportIcon();
+            this.hideShieldIcon();
+            this.showFreezeGunIcon();
         } else if (remoteDicePending) {
             // 选点期间中央位置归面板，骰子由 updateDiceDisplay 按面板可见性收好
             this.hideTeleportIcon();
@@ -1466,9 +1612,13 @@ class SkillManager {
 
         // 暂停期间统一藏起来并登记，恢复时由 hidePauseIndicator 或下一次渲染亮回来
         if (gameState.getIsPaused?.()) {
-            ['diceDisplay', 'teleportIcon', 'shieldIcon', 'trapModeIcon', 'polyhedralDiceDisplay', 'diceSelectionPanel'].forEach((id) => {
+            ['diceDisplay', 'teleportIcon', 'shieldIcon', 'trapModeIcon', 'freezeGunModeIcon', 'polyhedralDiceDisplay', 'diceSelectionPanel'].forEach((id) => {
                 const element = document.getElementById(id);
                 if (!element) return;
+                if (window.getComputedStyle(element).display === 'none') {
+                    delete element.dataset.hiddenByPause;
+                    return;
+                }
                 element.dataset.hiddenByPause = 'true';
                 element.style.display = 'none';
             });
@@ -1598,7 +1748,8 @@ class SkillManager {
                 && (Number.isInteger(gameState.droneCell) || gameState.isHappyMode());
             const trapBlocked = skillId === 'trap'
                 && (gameState.getIsLocalMultiplayer?.() || gameState.isHappyMode());
-            if (!overLimit && !droneBlocked && !trapBlocked && currentEnergy >= cost) {
+            const freezeBlocked = skillId === 'freeze-gun' && !this.hasFreezeCandidate(this._panelPlayer());
+            if (!overLimit && !droneBlocked && !trapBlocked && !freezeBlocked && currentEnergy >= cost) {
                 item.classList.remove('disabled');
             } else {
                 item.classList.add('disabled');

@@ -107,6 +107,56 @@ function stampLand(chess, position) {
         : position * 1000 + (Date.now() % 1000);
 }
 
+function refreshFreezeVisual(player, chessIndex) {
+    const target = piece(player, chessIndex);
+    if (!target) return;
+    const baseRotation = { 1: 180, 2: 270, 3: 0, 4: 90 }[player] || 0;
+    const positionRotation = window.gameInstance?.utils?.getChessRotationAtPosition?.(target.position) || 0;
+    animation.syncFreezeVisual(target, baseRotation + positionRotation);
+}
+
+async function playFreeze(event) {
+    const { player, targetPlayer, chess, layers } = event;
+    let applied = false;
+    const apply = () => {
+        if (applied) return;
+        applied = true;
+        const target = piece(targetPlayer, chess);
+        if (target) {
+            target.freeze = layers;
+            refreshFreezeVisual(targetPlayer, chess);
+        }
+        recordItemResult('freeze-gun', player, { targetPlayer, chess, layers });
+        if (layers === 6) gameState.recordFreezeSix(player);
+    };
+    if (!silentReplay) {
+        try {
+            await animation.playFreezeGunUse?.({ targetPlayer, chess, layers, onImpact: apply });
+        } catch (error) { }
+    }
+    apply();
+}
+
+async function playThaw(event) {
+    const { player, chess, spent, freeze } = event;
+    const target = piece(player, chess);
+    if (!target) return;
+
+    if (silentReplay) {
+        target.freeze = freeze;
+        refreshFreezeVisual(player, chess);
+        return;
+    }
+
+    const before = freeze + spent;
+    for (let i = 0; i < spent; i += 1) {
+        audioManager.playMoveSound();
+        target.freeze = before - i - 1;
+        refreshFreezeVisual(player, chess);
+        await sleep(110);
+    }
+}
+
 /** 把棋子挪到相对位置并交给 CSS 过渡，不等待过渡结束 */
 function stepTo(player, chessIndex, position) {
     const chess = piece(player, chessIndex);
@@ -553,7 +603,8 @@ function recordItemResult(item, player, extra = {}) {
     if (!skillName) return;
 
     if (extra.diceValue || (item === 'teleport' && Number.isFinite(extra.fromPosition) && Number.isFinite(extra.toPosition))
-        || (item === 'shield' && Number.isInteger(extra.chessIndex))) {
+        || (item === 'shield' && Number.isInteger(extra.chessIndex))
+        || (item === 'freeze-gun' && Number.isInteger(extra.layers))) {
         gameInfo.addSkillResult(player, skillName, extra, true, silentReplay);
     }
 
@@ -657,6 +708,13 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             if (silentReplay && !event.item) gameInfo.addDiceRoll(event.player, event.value, true);
             // 事件里带道具 id 说明是道具骰子，战报与统计据此生成
             if (event.item) recordItemResult(event.item, event.player, { diceValue: event.value });
+            if (!silentReplay && event.item === 'polyhedral-dice') {
+                const manager = window.gameInstance?.multiplayerGameManager;
+                const online = Boolean(manager && (manager.isOnlineMode || manager.isSpectator));
+                const localColor = manager?.getPlayerNumberByPlayerId?.(manager.playerId);
+                const isLocal = Number.isInteger(localColor) && event.player === localColor;
+                if (online && !isLocal) audioManager.playSkillSound?.();
+            }
             gameState.recordRollStreak(event.player, event.value, Boolean(event.item));
             gameState.recordTurnStart(event.player);
             break;
@@ -736,6 +794,12 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
         case 'shield':
             // 护盾落地：把「使用了 [护盾]」那条补上选中的棋子
             recordItemResult('shield', event.player, { chessIndex: event.chess });
+            break;
+        case 'freeze':
+            await playFreeze(event);
+            break;
+        case 'thaw':
+            await playThaw(event);
             break;
         case 'trap_deploy':
             recordItemResult('trap', event.player, {});

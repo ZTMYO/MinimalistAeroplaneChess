@@ -202,6 +202,7 @@ class EventHandler {
             if (gameState.getIsAITakeover() || gameState.getIsPaused()) return;
             if (window.gameInstance?.isShieldMode) return;
             if (window.gameInstance?.isTrapMode) return;
+            if (window.gameInstance?.isFreezeMode) return;
             if (!Number.isInteger(gameState.droneCell)) return;
 
             const currentPlayer = gameState.getCurrentPlayer();
@@ -276,6 +277,16 @@ class EventHandler {
                 gameState.setDiceValue(0);
                 if (window.gameInstance.skillManager) {
                     window.gameInstance.skillManager.showNotification('已取消陷阱');
+                }
+                return;
+            }
+
+            if (window.gameInstance && window.gameInstance.isFreezeMode) {
+                window.gameInstance.skillManager?.exitFreezeMode({ notifyServer: true });
+                gameState.setGamePhase('rolling');
+                gameState.setDiceValue(0);
+                if (window.gameInstance.skillManager) {
+                    window.gameInstance.skillManager.showNotification('已取消冰冻枪');
                 }
                 return;
             }
@@ -500,6 +511,13 @@ class EventHandler {
     // 处理棋子点击
     async handleChessClick(player, chessIndex, event) {
         try {
+            if (window.gameInstance?.isFreezeMode) {
+                if (gameState.getIsAITakeover() || gameState.getIsPaused()) return;
+                event?.stopPropagation();
+                event?.preventDefault?.();
+                await window.gameInstance?.chessPiece?.handleFreezeMove?.(player, chessIndex);
+                return;
+            }
             if (window.gameInstance?.isTrapMode) {
                 if (event) {
                     event.stopPropagation();
@@ -1076,6 +1094,7 @@ class EventHandler {
 
             const teleportIcon = document.getElementById('teleportIcon');
             const shieldIcon = document.getElementById('shieldIcon');
+            const freezeGunIcon = document.getElementById('freezeGunModeIcon');
             const polyhedralDiceDisplay = document.getElementById('polyhedralDiceDisplay');
             const mysteryBoxIcon = document.getElementById('mysteryBoxIcon');
             const energyGainText = document.getElementById('energyGainText');
@@ -1092,9 +1111,11 @@ class EventHandler {
                 // 无论是否记录，都要隐藏图标
                 teleportIcon.style.display = 'none';
             }
-            // 护盾图标同理：选子期间它占着骰子位置，聊天时要先让位
             if (shieldIcon && shieldIcon.style.display !== 'none' && getComputedStyle(shieldIcon).display !== 'none') {
                 shieldIcon.style.display = 'none';
+            }
+            if (freezeGunIcon && freezeGunIcon.style.display !== 'none' && getComputedStyle(freezeGunIcon).display !== 'none') {
+                freezeGunIcon.style.display = 'none';
             }
             if (polyhedralDiceDisplay && polyhedralDiceDisplay.style.display !== 'none' && getComputedStyle(polyhedralDiceDisplay).display !== 'none') {
                 this.hiddenSkillIcons.polyhedralDiceDisplay = true;
@@ -1138,6 +1159,7 @@ class EventHandler {
             // 获取道具图标元素
             const teleportIcon = document.getElementById('teleportIcon');
             const shieldIcon = document.getElementById('shieldIcon');
+            const freezeGunIcon = document.getElementById('freezeGunModeIcon');
             const polyhedralDiceDisplay = document.getElementById('polyhedralDiceDisplay');
             const mysteryBoxIcon = document.getElementById('mysteryBoxIcon');
             const energyGainText = document.getElementById('energyGainText');
@@ -1152,7 +1174,7 @@ class EventHandler {
             // 传送门 / 护盾图标、多面骰子牌、选点面板交由 skillManager 按权威状态统一重画
             const skillManager = this.gameInstance && this.gameInstance.skillManager;
             skillManager?.refreshItemVisuals?.();
-            [teleportIcon, shieldIcon, polyhedralDiceDisplay, diceSelectionPanel].forEach((element) => {
+            [teleportIcon, shieldIcon, freezeGunIcon, polyhedralDiceDisplay, diceSelectionPanel].forEach((element) => {
                 if (!element) return;
                 delete element.dataset.shouldShow;
                 if (window.getComputedStyle(element).display !== 'none') hasSkillIcon = true;

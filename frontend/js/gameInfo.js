@@ -578,7 +578,9 @@ class GameInfo {
         const skillNameSpan = `<span class="skill-name-text">[${line.skillName}]</span>`;
 
         let extraInfo = '';
-        if (line.chessIndex !== null && line.chessIndex !== undefined) {
+        if (Number.isInteger(line.layers)) {
+            extraInfo += this._freezeResultSpan(line);
+        } else if (line.chessIndex !== null && line.chessIndex !== undefined) {
             extraInfo += `<span class="action-text">，选择了棋子${line.chessIndex + 1}</span>`;
         }
         if (Number.isFinite(line.fromPosition) && Number.isFinite(line.toPosition)) {
@@ -660,9 +662,21 @@ class GameInfo {
         let extraInfo = '';
         if (data.diceValue) {
             extraInfo = `<span class="action-text">，摇到了 </span><span class="dice-special">${data.diceValue}</span><span class="action-text"> 点</span>`;
+        } else if (Number.isInteger(data.layers)) {
+            extraInfo = this._freezeResultSpan(data);
         }
 
         return `${playerSpan}${actionSpan}${skillNameSpan}${extraInfo}`;
+    }
+
+    _freezeResultSpan(data) {
+        const hasTarget = data.targetPlayer !== undefined && data.targetPlayer !== null;
+        const targetSpan = hasTarget
+            ? `<span class="player-text player-${data.targetPlayer}">${this.getPlayerName(data.targetPlayer)}</span>`
+            : `<span class="action-text">对手</span>`;
+        const pieceIndex = Number.isInteger(data.chess) ? data.chess + 1 : null;
+        const pieceSpan = pieceIndex === null ? '<span class="action-text">棋子</span>' : `<span class="action-text">棋子${pieceIndex}</span>`;
+        return `<span class="action-text">，冻结了 </span>${targetSpan}<span class="action-text"> 的 </span>${pieceSpan}<span class="action-text">，</span><span class="dice-special">${data.layers}</span><span class="action-text"> 层</span>`;
     }
 
     // 格式化积分获取消息

@@ -163,7 +163,7 @@ export function createState({
     for (const id of players) {
         state.players[id] = {
             id,
-            chesses: Array.from({ length: piecesPerPlayer }, () => ({ pos: BASE, finished: false, shield: false })),
+            chesses: Array.from({ length: piecesPerPlayer }, () => ({ pos: BASE, finished: false, shield: false, freeze: 0 })),
             totalDistance: 0,
             defeats: 0,
         };
@@ -343,8 +343,8 @@ function sendHome(state, player, index) {
     const chess = state.players[player].chesses[index];
     chess.pos = BASE;
     chess.finished = false;
-    // 被送回基地的棋子，护盾一并消失
     chess.shield = false;
+    chess.freeze = 0;
 }
 
 /** 传送门可选落点：空位，按距离由近到远 */
@@ -594,8 +594,8 @@ function walk(state, player, index, { fromRel, forward, back, bounceReason = nul
 
     if (finished) {
         chess.finished = true;
-        // 抵达终点的棋子不再参与棋盘交互，护盾随之作废
         chess.shield = false;
+        chess.freeze = 0;
         events.push({ type: 'finish', player, chess: index });
     }
     return finished;
@@ -675,19 +675,37 @@ function resolveMove(state, player, index, events) {
     }
 
     const fromRel = chess.pos;
+    let moveDice = dice;
+    const freezeBefore = Number(chess.freeze) || 0;
+    if (freezeBefore > 0) {
+        const spent = Math.min(freezeBefore, dice);
+        chess.freeze = freezeBefore - spent;
+        moveDice = dice - spent;
+        events.push({
+            type: 'thaw',
+            player,
+            chess: index,
+            from: fromRel,
+            cell: cellOf(player, fromRel),
+            spent,
+            freeze: chess.freeze,
+            remaining: moveDice,
+        });
+        if (moveDice === 0) return;
+    }
     // 自己移动这颗棋子的那一刻，护盾就失效了（护盾是「钉在原地」的防守道具）
     if (chess.shield) chess.shield = false;
-    state.players[player].totalDistance += dice;
+    state.players[player].totalDistance += moveDice;
 
     // 欢乐模式下[叠子]不阻挡，但[护盾]照常生效，因此这里只查护盾
-    const stack = stackInMovePath(state, player, fromRel, dice, { onlyShield: state.happy });
+    const stack = stackInMovePath(state, player, fromRel, moveDice, { onlyShield: state.happy });
     const stackCrash = Boolean(stack && stack.isExactHit);
     const stackBounce = Boolean(stack && stack.needsBounce);
     // 欢乐模式不做终点反弹，超出就停在终点
-    const overshootRaw = fromRel + dice > TRACK_END ? fromRel + dice - TRACK_END : 0;
+    const overshootRaw = fromRel + moveDice > TRACK_END ? fromRel + moveDice - TRACK_END : 0;
     const overshoot = state.happy ? 0 : overshootRaw;
 
-    let forward = dice;
+    let forward = moveDice;
     if (stackCrash || stackBounce) forward = stack.distance;
     else if (overshootRaw) forward = TRACK_END - fromRel;
 
@@ -1335,6 +1353,7 @@ export function apply(state, playerId, action, rng = Math.random) {
         }
         if (chess.pos >= RUNWAY_START) throw new Error('终点通道内的棋子无法开启护盾');
         if (chess.shield) throw new Error('该棋子已开启护盾');
+        if ((Number(chess.freeze) || 0) > 0) throw new Error('该棋子已被冰冻，无法开启护盾');
         // 护盾同样先买后用
         if (next.pendingItem?.item !== 'shield' || next.pendingItem.player !== playerId) {
             throw new Error('护盾尚未激活');
@@ -1343,6 +1362,34 @@ export function apply(state, playerId, action, rng = Math.random) {
         chess.shield = true;
         events.push({ type: 'shield', player: playerId, chess: index, cell: cellOf(playerId, chess.pos) });
         // 上盾要交出一回合：这颗棋子钉在原地，换来对敌方的阻挡
+        endTurn(next, events);
+        return { state: next, events };
+    }
+
+    if (action.type === 'freeze') {
+        requireTurnIn(next, playerId, ['rolling', 'selecting']);
+        const targetPlayer = Number(action.targetPlayer);
+        const index = Number(action.chessIndex);
+        const target = next.players[targetPlayer] && next.players[targetPlayer].chesses[index];
+        if (!target) throw new Error(`棋子 ${index} 不存在`);
+        if (targetPlayer === playerId) throw new Error('只能冻结对手的棋子');
+        if (target.finished || target.pos === BASE) throw new Error('只能选择不在基地的对手棋子');
+        if ((Number(target.freeze) || 0) > 0) throw new Error('该棋子已被冰冻');
+        if (target.shield) throw new Error('该棋子已开启护盾，无法冰冻');
+        if (next.pendingItem?.item !== 'freeze-gun' || next.pendingItem.player !== playerId) {
+            throw new Error('冰冻枪尚未激活');
+        }
+        next.pendingItem = null;
+        const layers = rollDie(rng, 6);
+        target.freeze = layers;
+        events.push({
+            type: 'freeze',
+            player: playerId,
+            targetPlayer,
+            chess: index,
+            layers,
+            cell: cellOf(targetPlayer, target.pos),
+        });
         endTurn(next, events);
         return { state: next, events };
     }
@@ -1436,8 +1483,8 @@ export function toSnapshot(state, { gameSessionId = null, seq = 0, events = [], 
         playerChess[id] = state.players[id].chesses.map((chess) => ({
             position: chess.pos,
             finished: chess.finished,
-            // 护盾是棋面的一部分：刷新、观战、回放都靠它还原外观
             shield: Boolean(chess.shield),
+            freeze: Number(chess.freeze) || 0,
         }));
         defeats[id] = state.players[id].defeats;
         totalDistance[id] = state.players[id].totalDistance;
