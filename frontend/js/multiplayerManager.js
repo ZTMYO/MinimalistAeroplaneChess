@@ -1,6 +1,8 @@
 import { reconnectManager } from './reconnectManager.js';
 import { nicknameGenerator } from './nicknameGenerator.js';
 import { modeStats } from './statsStore.js';
+import { itemIconSvg } from './itemCatalog.js';
+import { ITEM_BY_ID, normalizeEnabledItems } from '../../shared/items.mjs';
 
 // 本地乐观改动（AI 名单）最多压这么久：服务端一直没回声就别再挡着权威名单
 const AI_OP_TTL_MS = 4000;
@@ -2990,6 +2992,22 @@ class MultiplayerManager {
         console.log(`踢出玩家: ${playerId} (颜色: ${playerNum})`);
     }
 
+    // 应用房间道具设置：本地先改 currentRoom，服务端再广播权威设置
+    applyItemSettings({ initialEnergy, maxEnergy, enabledItems } = {}) {
+        if (!this.isHost || !this.wsClient) return;
+        const settings = {};
+        if (initialEnergy !== undefined) settings.initialEnergy = Number(initialEnergy) || 0;
+        if (maxEnergy !== undefined) settings.maxEnergy = Number(maxEnergy) || 100;
+        if (enabledItems !== undefined) settings.enabledItems = normalizeEnabledItems(enabledItems);
+
+        if (!this.currentRoom) this.currentRoom = { settings: {} };
+        if (!this.currentRoom.settings) this.currentRoom.settings = {};
+        Object.assign(this.currentRoom.settings, settings);
+        this.updateRoomInfo();
+
+        this.wsClient.sendMessage('updateSettings', { settings });
+    }
+
     // 更新房间信息显示
     updateRoomInfo() {
         const roomCodeDisplay = document.getElementById('roomCodeDisplay');
@@ -3057,6 +3075,29 @@ class MultiplayerManager {
                 if (existingHelp) {
                     existingHelp.remove();
                 }
+            }
+        }
+
+        const roomInfoExtra = document.getElementById('roomInfoExtra');
+        const roomEnergyInfo = document.getElementById('roomEnergyInfo');
+        const roomItemIcons = document.getElementById('roomItemIcons');
+        const roomSettings = (this.currentRoom && this.currentRoom.settings) || {};
+        const skillModeForItems = Boolean(roomSettings.skillMode);
+        if (roomInfoExtra) {
+            roomInfoExtra.style.display = skillModeForItems ? 'flex' : 'none';
+        }
+        if (skillModeForItems) {
+            if (roomEnergyInfo) {
+                const initialEnergy = Number(roomSettings.initialEnergy) || 0;
+                const maxEnergy = Number(roomSettings.maxEnergy) || 100;
+                roomEnergyInfo.textContent = `初始积分：${initialEnergy}/${maxEnergy}`;
+            }
+            if (roomItemIcons) {
+                const enabledItems = normalizeEnabledItems(roomSettings.enabledItems);
+                roomItemIcons.innerHTML = enabledItems.map((id) => {
+                    const meta = ITEM_BY_ID[id];
+                    return `<span class="room-item-icon" title="${meta ? meta.name : id}">${itemIconSvg(id)}</span>`;
+                }).join('');
             }
         }
 

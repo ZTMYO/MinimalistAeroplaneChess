@@ -16,6 +16,7 @@ const {
   configureRoomManager
 } = require('./roomManager.cjs');
 const { DailyStats } = require('./dailyStats.cjs');
+const { SocketFailLog } = require('./socketFailLog.cjs');
 
 const app = express();
 const server = http.createServer(app);
@@ -96,6 +97,7 @@ function requireBroadcastTarget(playerId) {
 // -------------------------- 每日统计 --------------------------
 // 实现与落盘都在 dailyStats.cjs：每天一份 JSON，重启接上、跨天归档
 const dailyStats = new DailyStats();
+const socketFailLog = new SocketFailLog();
 
 // -------------------------- 服务端权威棋面 --------------------------
 // gameSessionId -> AuthoritySession。规则计算全部在 authority.cjs 里完成，
@@ -1020,8 +1022,47 @@ function forceDetachPlayerFromExistingContexts(playerId, nextRoomCode = null, is
   }
 }
 
-wss.on('connection', (ws) => {
+function socketIp(ws, req = null) {
+  const raw = (req && req.headers && (req.headers['cf-connecting-ip'] || req.headers['x-real-ip'] || req.headers['x-forwarded-for']))
+    || (req && req.socket && req.socket.remoteAddress)
+    || (ws && ws._socket && ws._socket.remoteAddress)
+    || '';
+  return String(Array.isArray(raw) ? raw[0] : raw).split(',')[0].trim().replace(/^::ffff:/, '').replace(/^::1$/, '127.0.0.1');
+}
+
+// 正常关闭码：1000/1001 是主动关闭，1005/1006 是浏览器刷新、跳转、断网等正常退出
+const NORMAL_CLOSE_CODES = new Set([1000, 1001, 1005, 1006]);
+
+function recordSocketFailure(event, ws, playerId, error = null, extra = {}) {
+  try {
+    const room = playerId ? roomManager.getPlayerRoom(playerId) : null;
+    const session = playerId ? roomManager.getPlayerGameSession(playerId) : null;
+    socketFailLog.record({
+      event,
+      playerId: playerId || null,
+      roomCode: room ? room.code : null,
+      gameSessionId: session ? session.gameSessionId : null,
+      ip: socketIp(ws),
+      readyState: ws ? ws.readyState : null,
+      message: error && error.message ? error.message : (error ? String(error) : null),
+      code: error && error.code ? error.code : null,
+      stack: error && error.stack ? String(error.stack) : null,
+      ...extra
+    });
+  } catch (logError) {
+    console.error('[socket日志] 记录失败:', logError.message);
+  }
+}
+
+wss.on('error', (error) => {
+  recordSocketFailure('wss_error', null, null, error);
+});
+
+wss.on('connection', (ws, req) => {
   let playerId = null;
+  ws.on('error', (error) => {
+    recordSocketFailure('ws_error', ws, playerId, error);
+  });
 
   ws.on('message', (data) => {
     try {
@@ -1109,11 +1150,22 @@ wss.on('connection', (ws) => {
       handleMessage(ws, playerId, message);
     } catch (error) {
       console.error('消息解析错误:', error);
-      ws.send(JSON.stringify({ type: 'error', message: '消息格式错误' }));
+      recordSocketFailure('ws_message_error', ws, playerId, error);
+      try {
+        ws.send(JSON.stringify({ type: 'error', message: '消息格式错误' }));
+      } catch (sendError) {
+        recordSocketFailure('ws_send_error', ws, playerId, sendError);
+      }
     }
   });
 
-  ws.on('close', () => {
+  ws.on('close', (code, reason) => {
+    if (!NORMAL_CLOSE_CODES.has(code)) {
+      recordSocketFailure('ws_close', ws, playerId, null, {
+        closeCode: code,
+        closeReason: reason ? reason.toString() : null
+      });
+    }
     console.log(`玩家 ${playerId} 断开连接`);
 
     if (!playerId) return;

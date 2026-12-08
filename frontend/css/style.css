@@ -5132,6 +5132,7 @@ use[href="#checkmark"] {
     justify-content: center;
     flex-wrap: wrap;
     opacity: 0.8;
+    margin-bottom: 6px;
 }
 
 .footer-link {
