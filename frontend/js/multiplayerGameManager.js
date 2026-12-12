@@ -1282,6 +1282,7 @@ class MultiplayerGameManager {
     async _applyGameSnapshot(data, { skipAnimation = false } = {}) {
         const gs = gameState;
         if (!gs) return;
+        const enabledItemsBefore = gs.getEnabledItems().join(',');
 
         if (this.isSpectator && this._spectateTitlesRebuild) {
             const rebuild = this._spectateTitlesRebuild;
@@ -1389,6 +1390,11 @@ class MultiplayerGameManager {
         engineAdapter.projectTo(gs);
         // 权威状态已落地：骰面重新由它推导（该换家就换家、该清就清）
         uiUpdater?.releaseDiceResult?.();
+
+        if (gs.getEnabledItems().join(',') !== enabledItemsBefore) {
+            this.gameInstance?.skillManager?.renderPanel?.();
+            this.gameInstance?.skillManager?.updateSkillAvailability?.();
+        }
 
         // 道具的进行中状态不在棋面里，统一按快照渲染（该亮的亮、该收的收）
         this._renderItemState(gs, data);

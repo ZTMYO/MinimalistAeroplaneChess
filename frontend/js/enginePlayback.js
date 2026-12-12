@@ -31,6 +31,7 @@ const BOX_REVEAL_DELAY = 1000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let lastMover = { player: null, chess: null };
+let pendingBounceBlock = null;
 // 这一手正在动的是哪颗棋子（jump/fly 链都算同一手，用来认「击败我的那颗棋子」）
 let currentMoveChess = null;
 
@@ -207,7 +208,10 @@ async function playWalk(event) {
     if (silentReplay) {
         if (blockerShieldIndex >= 0) dropShieldVisual(blocker, blockerShieldIndex);
         gameInfo.addChessMove(player, chess, 'move', from, to, true);
-        if (bouncedByBlocker) gameInfo.addStackBlock(player, blocker, true, blockKind);
+        if (bouncedByBlocker) {
+            gameInfo.addStackBlock(player, blocker, true, blockKind);
+            pendingBounceBlock = { player };
+        }
         return;
     }
     animation.bringToFront(player, chess);
@@ -223,7 +227,10 @@ async function playWalk(event) {
     }
 
     gameInfo.addChessMove(player, chess, 'move', from, to, true);
-    if (bouncedByBlocker) gameInfo.addStackBlock(player, blocker, true, blockKind);
+    if (bouncedByBlocker) {
+        gameInfo.addStackBlock(player, blocker, true, blockKind);
+        pendingBounceBlock = { player };
+    }
 }
 
 async function playJumpLike(event, moveType) {
@@ -255,6 +262,11 @@ async function playFinish(event) {
     animation.moveChessToFinish(player, chess, true);
     // 到达终点的音效由动画自己收尾时播（和棋子落位同一刻），这里不再重复
     await sleep(FINISH_DELAY);
+}
+
+function recordKillTitles(killer, victim, victimChess, { allowUnarmed = false } = {}) {
+    gameState.recordRevengeKill(killer, victim, victimChess, allowUnarmed);
+    gameState.recordOrioleKill(killer, victim, victimChess);
 }
 
 /** 这一击显示出来的积分：按规则该得的分，不扣积分上限的溢出（老事件没有 reward 时退回实际入账值） */
@@ -739,9 +751,8 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             await playFinish(event);
             break;
         case 'beat':
-            gameState.recordRevengeKill(event.player, event.targetPlayer, event.chess, Boolean(event.trap));
-            if (currentMoveChess && currentMoveChess.player === event.player) {
-                gameState.recordOrioleKill(event.player, event.targetPlayer, event.chess);
+            recordKillTitles(event.player, event.targetPlayer, event.chess, { allowUnarmed: Boolean(event.trap) });
+            if (!event.trap && !event.drone && currentMoveChess && currentMoveChess.player === event.player) {
                 gameState.recordBeatenBy(event.targetPlayer, event.player, currentMoveChess.chess);
                 gameState.recordKill(event.player, currentMoveChess.chess, event.targetPlayer);
             }
@@ -760,7 +771,9 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
                 if (shieldBlock) gameState.recordShieldBlock(event.targetPlayer);
                 else gameState.recordBlock(event.targetPlayer);
             }
-            gameInfo.addStackBlock(event.player, event.targetPlayer, true, shieldBlock ? 'shield' : 'stack');
+            const duplicate = Boolean(pendingBounceBlock && pendingBounceBlock.player === event.player);
+            pendingBounceBlock = null;
+            if (!duplicate) gameInfo.addStackBlock(event.player, event.targetPlayer, true, shieldBlock ? 'shield' : 'stack');
             break;
         }
         case 'stack':
@@ -862,6 +875,9 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
         case 'drone_collide': {
             gameState.droneCell = null;
             if (event.kind === 'shield' && Number.isInteger(event.targetPlayer)) gameState.recordShieldBlock(event.targetPlayer);
+            for (const victim of event.chesses || []) {
+                recordKillTitles(event.player, victim.player, victim.index);
+            }
             window.gameInstance?.skillManager?.updateSkillAvailability?.();
             const energy = beatDisplayEnergy(event);
             gameInfo.addStackCollision(event.player, event.targetPlayer, true, event.kind || 'stack');
@@ -949,6 +965,7 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
 async function play(events) {
     if (!events || events.length === 0) return null;
     pendingShake = null;
+    pendingBounceBlock = null;
     currentMoveChess = null;
     moveDistances = new Map();
     moveBeats = new Map();
@@ -1001,6 +1018,7 @@ async function playDiceShake(shake) {
 async function replay(events) {
     if (!events || events.length === 0) return;
     silentReplay = true;
+    pendingBounceBlock = null;
     currentMoveChess = null;
     moveDistances = new Map();
     moveBeats = new Map();

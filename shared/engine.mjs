@@ -753,8 +753,16 @@ function resolveMove(state, player, index, events) {
             return;
         }
         if (!state.happy && triggerTrapAt(state, player, index, cellOf(player, chess.pos), events)) return;
-        if (state.happy) happyCollision(state, player, index, events);
-        else beatAtCell(state, cellOf(player, chess.pos), player, events);
+        if (state.happy) {
+            happyCollision(state, player, index, events);
+            return;
+        }
+        beatAtCell(state, cellOf(player, chess.pos), player, events);
+        if (stackBounce) {
+            handleSpecialPositions(state, player, index, chess.pos, events);
+            beatAtCell(state, cellOf(player, chess.pos), player, events);
+            emitStack(state, player, chess.pos, events);
+        }
         return;
     }
 

@@ -504,14 +504,9 @@ class GameState {
         if (!revenge) return;
         const isReroll = this.titleStats.rerollSeat === player;
         this.titleStats.rerollSeat = null;
-        // 刚得手的窗口只开到「紧接着的下一回合」：开窗后第一次投骰有效，第二次投骰关窗
+        // 刚得手的窗口开到击杀者下一次自己回合开始（6 点连投仍算同一回合）
         if (!isReroll && this.titleStats.lastKill) {
-            for (const key of Object.keys(this.titleStats.lastKill)) {
-                const kill = this.titleStats.lastKill[Number(key)];
-                if (!kill) continue;
-                if (kill.armed) this.titleStats.lastKill[Number(key)] = null;
-                else kill.armed = true;
-            }
+            this.titleStats.lastKill[player] = null;
         }
         for (const key of Object.keys(revenge)) {
             const seat = Number(key);
@@ -524,20 +519,22 @@ class GameState {
     // 刚得手：记下是谁的哪颗棋子击败了谁（供「黄雀在后」比对）
     recordKill(beater, beaterChess, victim) {
         if (!this.titleStats.lastKill || !Number.isInteger(beaterChess)) return;
-        this.titleStats.lastKill[beater] = { chess: beaterChess, victim, armed: false };
+        this.titleStats.lastKill[beater] = { chess: beaterChess, victim };
     }
 
     // 黄雀在后：螳螂的下一个回合之前，第三家吃掉它刚得手的那颗棋子
     recordOrioleKill(beater, targetPlayer, targetChess) {
+        if (beater === targetPlayer) return;
         const lastKill = this.titleStats.lastKill;
         const kill = lastKill ? lastKill[targetPlayer] : null;
-        if (!kill || !kill.armed || kill.chess !== targetChess || kill.victim === beater) return;
+        if (!kill || kill.chess !== targetChess || kill.victim === beater) return;
         lastKill[targetPlayer] = null;
         this.titleStats.orioleKills[beater] += 1;
     }
 
     // 以牙还牙：在自己这一手里踩掉刚才把我踩回家的那颗棋子
     recordRevengeKill(beater, victim, victimChess, allowUnarmed = false) {
+        if (beater === victim) return;
         const revenge = this.titleStats.revenge;
         const pending = revenge ? revenge[beater] : null;
         if (!pending || (!pending.armed && !allowUnarmed)) return;
