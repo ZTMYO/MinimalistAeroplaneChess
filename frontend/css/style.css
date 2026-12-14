@@ -725,7 +725,8 @@ body {
     color: var(--white);
 }
 
-.player-avatar-active::after {
+.player-avatar-active::after,
+.emoji-picker-item.selected .emoji-picker-face::after {
     content: '';
     position: absolute;
     inset: -5px;
@@ -6137,37 +6138,110 @@ use[href="#checkmark"] {
     padding: 5px;
 }
 
-.emoji-nav-btn {
-    background: none;
-    border: none;
-    color: var(--text-primary);
-    cursor: pointer;
-    font-size: 40px;
-    display: flex;
-    align-items: center;
-    text-align: center;
-    justify-content: center;
-    transition: all 0.3s ease;
-    transform: translateY(-15px);
-}
-
-.emoji-nav-btn:hover {
-    border-color: var(--primary-color);
-    text-shadow: none;
-}
-
 .current-emoji-display {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
     min-width: 80px;
+    cursor: pointer;
+}
+
+.current-emoji-display .emoji-preview {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.current-emoji-display:hover .emoji-preview {
+    transform: scale(1.06);
+}
+
+/* 头像选择模态框：外框、面板、标题与弹窗主体复用 .mode-rules-* 弹窗样式 */
+.mode-rules-popup.emoji-picker-panel {
+    max-width: 420px;
+}
+
+.emoji-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    gap: 8px;
+}
+
+.emoji-picker-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 2px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text-primary);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.emoji-picker-item:hover {
+    border-color: var(--border-soft);
+    background: var(--overlay-warm);
+}
+
+.emoji-picker-face {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+}
+
+.emoji-picker-name {
+    font-size: 0.75rem;
+    color: var(--text-primary);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.emoji-picker-item.emoji-picker-custom .emoji-picker-face {
+    border: 2px dashed var(--border-soft);
+}
+
+/* 移动端紧凑布局：加宽弹窗可用区域，缩小格子间距与头像尺寸，保证一行至少 4 个 */
+@media (max-width: 480px) {
+    .mode-rules-popup.emoji-picker-panel {
+        width: 100%;
+        max-width: none;
+    }
+
+    .emoji-picker-panel .mode-rules-popup-header {
+        padding: 10px 14px;
+    }
+
+    .emoji-picker-panel .mode-rules-popup-body {
+        padding: 12px;
+    }
+
+    .emoji-picker-grid {
+        grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+        gap: 6px;
+    }
+
+    .emoji-picker-item {
+        padding: 4px 2px;
+        gap: 2px;
+    }
+
+    .emoji-picker-face {
+        width: 38px;
+        height: 38px;
+    }
+
+    .emoji-picker-name {
+        font-size: 0.7rem;
+    }
 }
 
 /* 表情预览区域 - 与player-avatar相同的样式 */
-.current-emoji-display .emoji-preview {
-    width: 50px;
-    height: 50px;
+.emoji-preview {
     border-radius: var(--radius-full);
     display: flex;
     align-items: center;
@@ -6177,6 +6251,16 @@ use[href="#checkmark"] {
     border: 3px solid transparent;
     box-shadow: 0 2px 6px var(--shadow-2);
     color: var(--gray-mid);
+}
+
+.emoji-preview svg {
+    width: 100%;
+    height: 100%;
+}
+
+.current-emoji-display .emoji-preview {
+    width: 50px;
+    height: 50px;
 }
 
 /* 表情内容容器 */
@@ -6221,11 +6305,6 @@ use[href="#checkmark"] {
     border: 2px solid var(--player-4-border);
     box-shadow: 0 3px 8px var(--shadow-3);
     color: var(--white);
-}
-
-.current-emoji-display .emoji-preview svg {
-    width: 100%;
-    height: 100%;
 }
 
 .emoji-name {
@@ -8464,56 +8543,20 @@ use[href="#checkmark"] {
     background: var(--player-1-color);
 }
 
-/* 自定义头像：停在「自定义」槽位时可点击编辑 */
-.current-emoji-display.is-custom-slot {
-    cursor: pointer;
-}
-
-.current-emoji-display.is-custom-slot .emoji-preview {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.current-emoji-display.is-custom-slot .emoji-preview:hover {
-    transform: scale(1.06);
-}
-
-/* 自定义头像：涂鸦面板 */
-.brush-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10001;
-    background: var(--scrim);
+/* 自定义头像：涂鸦编辑器（挂在头像选择模态框内） */
+.brush-editor {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 16px;
 }
 
-.brush-panel {
-    width: min(320px, 100%);
-    background: var(--surface);
-    border-radius: 14px;
-    box-shadow: var(--modal-shadow);
-    padding: 16px;
-    color: var(--text-primary);
+.brush-editor .brush-stage {
+    width: min(300px, 100%);
 }
 
-.brush-panel-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.brush-panel-title {
-    font-size: 1rem;
-    font-weight: 700;
-}
-
-.brush-panel-sub {
-    font-size: 0.72rem;
-    color: var(--font-faint);
+.brush-editor .brush-panel-actions {
+    width: 100%;
+    max-width: 300px;
 }
 
 .brush-stage {

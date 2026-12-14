@@ -331,15 +331,13 @@
                                             style="display: none;">
                                             <!-- 表情选择器 -->
                                             <div class="emoji-switcher">
-                                                <button class="emoji-nav-btn" id="multiplayerPrevEmoji">‹</button>
-                                                <div class="current-emoji-display">
+                                                <div class="current-emoji-display" role="button" tabindex="0">
                                                     <div class="emoji-preview" id="multiplayerEmojiPreview">
                                                         <div class="emoji-content" id="multiplayerCurrentEmojiPreview">
                                                         </div>
                                                     </div>
                                                     <span class="emoji-name" id="multiplayerCurrentEmojiName">开心</span>
                                                 </div>
-                                                <button class="emoji-nav-btn" id="multiplayerNextEmoji">›</button>
                                             </div>
 
                                             <!-- 昵称输入 -->
@@ -502,7 +500,7 @@
                                 <div class="player-setup-panel">
                                     <!-- 玩家颜色和表情选择 -->
                                     <div class="color-selection">
-                                        <h4>选择你的颜色和表情</h4>
+                                        <h4>选择你的颜色和头像</h4>
                                         <div class="color-options">
                                             <div class="color-option selected" data-player="1">
                                                 <div class="color-circle player-1-color"></div>
@@ -518,16 +516,12 @@
                                             </div>
                                         </div>
 
-                                        <!-- 表情切换器 -->
+                                        <!-- 表情选择器 -->
                                         <div class="emoji-switcher">
-                                            <button class="emoji-nav-btn" id="prevEmoji">‹</button>
-                                            <div class="current-emoji-display">
-                                                <div class="emoji-preview" id="currentEmojiPreview">
-                                                    <div class="emoji-content"></div>
-                                                </div>
+                                            <div class="current-emoji-display" role="button" tabindex="0">
+                                                <div class="emoji-preview" id="currentEmojiPreview"></div>
                                                 <span class="emoji-name" id="currentEmojiName">开心</span>
                                             </div>
-                                            <button class="emoji-nav-btn" id="nextEmoji">›</button>
                                         </div>
                                     </div>
 

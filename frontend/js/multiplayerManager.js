@@ -5,8 +5,8 @@ import { itemIconSvg } from './itemCatalog.js';
 import { showMessage } from './messageStack.js';
 import { ITEM_BY_ID, normalizeEnabledItems } from '../../shared/items.mjs';
 import { CUSTOM_AVATAR_KEY, isBrushAvatar } from './avatarBrush.js';
-import { openAvatarBrushPanel } from './avatarBrushPanel.js';
 import { BRUSH_ICON_SVG, emojiSvg } from './emojiRender.js';
+import { openEmojiPicker, bindEmojiPickerTrigger } from './emojiPicker.js';
 
 // 服务端「同一身份被新页面接管」时使用的业务关闭码，需与 websocketClient.js 保持一致
 // （4001 已被「切回前台立即 ping 超时」占用，这里用 4002）
@@ -575,15 +575,6 @@ class MultiplayerManager {
             });
         }
 
-        // 表情切换事件
-        document.getElementById('multiplayerPrevEmoji').addEventListener('click', () => {
-            this.switchEmoji(-1);
-        });
-
-        document.getElementById('multiplayerNextEmoji').addEventListener('click', () => {
-            this.switchEmoji(1);
-        });
-
         // 昵称输入事件
         const nicknameInput = document.getElementById('multiplayerPlayerUsername');
         nicknameInput.addEventListener('input', (e) => {
@@ -912,13 +903,47 @@ class MultiplayerManager {
     initEmojiSwitcher() {
         this.updateEmojiDisplay();
 
-        // 只有停在「自定义」槽位时，点击头像预览才打开画板
+        // 点击头像预览打开选择模态框
         const display = document.querySelector('#currentPlayerSettings .current-emoji-display');
-        if (display && display.dataset.customBound !== '1') {
-            display.dataset.customBound = '1';
-            display.addEventListener('click', () => {
-                if (this.isCustomEmojiSlot()) this.openCustomAvatarEditor();
-            });
+        bindEmojiPickerTrigger(display, () => this.openAvatarPicker());
+    }
+
+    // 打开头像选择模态框
+    openAvatarPicker() {
+        if (!this.emojis || !this.emojiKeys || this.emojiKeys.length === 0) return;
+        const items = this.emojiKeys.map(key => {
+            const data = this.emojis[key] || {};
+            return { key, name: data.name || key, svg: data.svg };
+        });
+        openEmojiPicker({
+            items,
+            selectedKey: this.isCustomEmojiSlot() ? null : this.selectedEmoji,
+            selectedCustom: this.isCustomEmojiSlot(),
+            playerNumber: (this.currentPlayer && this.currentPlayer.color) || 1,
+            customAvatar: this.customAvatar,
+            onSelect: (key) => this.selectEmoji(key),
+            onSaveCustom: (value) => this.saveCustomAvatar(value)
+        });
+    }
+
+    // 选中普通表情：刷新预览并同步给服务器
+    selectEmoji(emojiKey) {
+        const index = this.emojiKeys.indexOf(emojiKey);
+        if (index === -1) return;
+        this.currentEmojiIndex = index;
+        this.selectedEmoji = emojiKey;
+        this.updateEmojiDisplay();
+        this.syncEmojiToServer(emojiKey);
+    }
+
+    // 同步当前表情到服务器并缓存到本地
+    syncEmojiToServer(emojiToUse) {
+        if (!emojiToUse || !this.wsClient || !this.currentPlayer) return;
+        this.wsClient.updateEmoji(emojiToUse);
+        try {
+            localStorage.setItem(`emoji_${this.roomCode}_${this.currentPlayer.id}`, emojiToUse);
+        } catch (error) {
+            console.warn('保存表情到localStorage失败:', error);
         }
     }
 
@@ -954,39 +979,33 @@ class MultiplayerManager {
         }
     }
 
-    // 打开涂鸦面板；保存后写入本地，停在自定义格时立即生效并同步给服务器
-    openCustomAvatarEditor() {
-        openAvatarBrushPanel({
-            initialValue: this.customAvatar,
-            colorVar: `--player-${(this.currentPlayer && this.currentPlayer.color) || 1}-color`,
-            onSave: (value) => {
-                this.customAvatar = value;
-                try {
-                    if (value) localStorage.setItem(CUSTOM_AVATAR_KEY, value);
-                    else localStorage.removeItem(CUSTOM_AVATAR_KEY);
-                } catch (error) {
-                    console.warn('保存自定义头像失败:', error);
-                }
+    // 保存自定义头像：写入本地，保存后立即选用并同步给服务器
+    saveCustomAvatar(value) {
+        this.customAvatar = value;
+        try {
+            if (value) localStorage.setItem(CUSTOM_AVATAR_KEY, value);
+            else localStorage.removeItem(CUSTOM_AVATAR_KEY);
+        } catch (error) {
+            console.warn('保存自定义头像失败:', error);
+        }
 
-                // 别的格子上只保存，不打断当前用的表情
-                if (!this.isCustomEmojiSlot()) {
-                    this.updateEmojiDisplay();
-                    return;
-                }
+        if (value) {
+            this.currentEmojiIndex = this.emojiKeys.length;
+            this.selectedEmoji = value;
+            this.updateEmojiDisplay();
+            this.syncEmojiToServer(value);
+            return;
+        }
 
-                const emojiToUse = value || this.emojiKeys[0];
-                this.selectedEmoji = emojiToUse;
-                this.updateEmojiDisplay();
-                if (emojiToUse && this.wsClient && this.currentPlayer) {
-                    this.wsClient.updateEmoji(emojiToUse);
-                    try {
-                        localStorage.setItem(`emoji_${this.roomCode}_${this.currentPlayer.id}`, emojiToUse);
-                    } catch (error) {
-                        console.warn('保存表情到localStorage失败:', error);
-                    }
-                }
-            }
-        });
+        // 清空：停在自定义槽位则回到第一个普通表情
+        if (this.isCustomEmojiSlot()) {
+            this.currentEmojiIndex = 0;
+            this.selectedEmoji = this.emojiKeys[0];
+            this.updateEmojiDisplay();
+            if (this.selectedEmoji) this.syncEmojiToServer(this.selectedEmoji);
+        } else {
+            this.updateEmojiDisplay();
+        }
     }
 
     // WebSocket连接
@@ -3337,37 +3356,6 @@ class MultiplayerManager {
         }
     }
 
-    // 切换表情（末尾额外带一个「自定义」槽位）
-    switchEmoji(direction) {
-        const slotCount = this.emojiKeys.length + 1;
-        this.currentEmojiIndex = (this.currentEmojiIndex + direction + slotCount) % slotCount;
-
-        let emojiToUse = null;
-        if (this.isCustomEmojiSlot()) {
-            // 有自定义头像就切过去用，没有则只展示画笔入口，不覆盖服务器上的表情
-            emojiToUse = this.customAvatar || null;
-            if (emojiToUse) this.selectedEmoji = emojiToUse;
-        } else {
-            emojiToUse = this.emojiKeys[this.currentEmojiIndex];
-            this.selectedEmoji = emojiToUse;
-        }
-        this.updateEmojiDisplay();
-
-        if (emojiToUse && this.wsClient && this.currentPlayer) {
-            this.wsClient.updateEmoji(emojiToUse);
-
-            // 保存到localStorage，用于刷新后恢复
-            try {
-                localStorage.setItem(`emoji_${this.roomCode}_${this.currentPlayer.id}`, emojiToUse);
-            } catch (error) {
-                console.warn('保存表情到localStorage失败:', error);
-            }
-            // 不要立即更新本地状态，等待服务器确认后再更新
-            // this.currentPlayer.emoji = this.selectedEmoji;
-            // this.updatePlayerDisplay();
-        }
-    }
-
     // 更新表情显示
     updateEmojiDisplay() {
         // 检查表情数据是否已加载
@@ -3378,9 +3366,7 @@ class MultiplayerManager {
 
         const previewElement = document.getElementById('multiplayerCurrentEmojiPreview');
         const nameElement = document.getElementById('multiplayerCurrentEmojiName');
-        const displayElement = document.querySelector('#currentPlayerSettings .current-emoji-display');
         const isCustom = this.isCustomEmojiSlot();
-        if (displayElement) displayElement.classList.toggle('is-custom-slot', isCustom);
 
         if (isCustom) {
             // 还没画过时用画笔图标占位，提示这里可以点开编辑

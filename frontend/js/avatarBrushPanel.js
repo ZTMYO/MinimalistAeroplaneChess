@@ -1,4 +1,4 @@
-// 自定义头像涂鸦面板：单色笔刷，画完编码成短字符串交给调用方
+// 自定义头像涂鸦编辑器：单色笔刷，画完编码成短字符串交给调用方
 import {
     AVATAR_GRID,
     MAX_AVATAR_STROKES,
@@ -13,14 +13,16 @@ const PEN_WIDTH = 2.8; // 以 48 网格为单位
 const MIN_POINT_GAP = 0.35;
 
 /**
- * 打开涂鸦面板
+ * 把涂鸦编辑器挂载到已有容器中
+ * @param {HTMLElement} container 挂载容器
  * @param {object} options
  * @param {string|null} options.initialValue 上次保存的 brush 字符串
  * @param {string} options.colorVar 玩家颜色 CSS 变量名，如 --player-3-color
  * @param {(value: string|null) => void} options.onSave 保存回调，空画布传 null
+ * @param {() => void} options.onCancel 取消回调
  */
-export function openAvatarBrushPanel(options = {}) {
-    const { initialValue = null, colorVar = '--player-1-color', onSave = null } = options;
+export function mountAvatarBrushPanel(container, options = {}) {
+    const { initialValue = null, colorVar = '--player-1-color', onSave = null, onCancel = null } = options;
 
     const rootStyle = getComputedStyle(document.documentElement);
     const stageColor = (rootStyle.getPropertyValue(colorVar) || '').trim() || '#a6d8b7';
@@ -29,29 +31,24 @@ export function openAvatarBrushPanel(options = {}) {
     let activeStroke = null;
     let activePointerId = null;
 
-    const overlay = document.createElement('div');
-    overlay.className = 'brush-overlay';
-    overlay.innerHTML = `
-        <div class="brush-panel" role="dialog" aria-modal="true" aria-label="自定义头像">
-            <div class="brush-panel-head">
-                <span class="brush-panel-title">涂鸦头像</span>
-                <span class="brush-panel-sub">在圆形内绘制</span>
-            </div>
-            <div class="brush-stage">
-                <canvas class="brush-canvas" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"></canvas>
-            </div>
-            <div class="brush-panel-actions">
-                <button type="button" data-brush-action="undo">撤销</button>
-                <button type="button" data-brush-action="clear">清空</button>
-                <button type="button" data-brush-action="cancel">取消</button>
-                <button type="button" data-brush-action="save" class="brush-save">保存</button>
-            </div>
+    const editor = document.createElement('div');
+    editor.className = 'brush-editor';
+    editor.innerHTML = `
+        <div class="brush-stage">
+            <canvas class="brush-canvas" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"></canvas>
+        </div>
+        <div class="brush-panel-actions">
+            <button type="button" data-brush-action="undo">撤销</button>
+            <button type="button" data-brush-action="clear">清空</button>
+            <button type="button" data-brush-action="cancel">取消</button>
+            <button type="button" data-brush-action="save" class="brush-save">保存</button>
         </div>
     `;
+    container.appendChild(editor);
 
-    const stage = overlay.querySelector('.brush-stage');
-    const canvas = overlay.querySelector('.brush-canvas');
-    const saveButton = overlay.querySelector('[data-brush-action="save"]');
+    const stage = editor.querySelector('.brush-stage');
+    const canvas = editor.querySelector('.brush-canvas');
+    const saveButton = editor.querySelector('[data-brush-action="save"]');
     const context = canvas.getContext('2d');
     const scale = canvas.width / AVATAR_GRID;
 
@@ -128,15 +125,6 @@ export function openAvatarBrushPanel(options = {}) {
         redraw();
     };
 
-    const close = () => {
-        document.removeEventListener('keydown', handleKeyDown);
-        overlay.remove();
-    };
-
-    function handleKeyDown(event) {
-        if (event.key === 'Escape') close();
-    }
-
     canvas.addEventListener('pointerdown', handlePointerDown);
     canvas.addEventListener('pointermove', handlePointerMove);
     canvas.addEventListener('pointerup', finishStroke);
@@ -144,32 +132,26 @@ export function openAvatarBrushPanel(options = {}) {
     canvas.addEventListener('lostpointercapture', finishStroke);
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-    overlay.addEventListener('click', (event) => {
+    editor.addEventListener('click', (event) => {
         const actionButton = event.target.closest('[data-brush-action]');
-        if (actionButton) {
-            const action = actionButton.getAttribute('data-brush-action');
-            if (action === 'undo') {
-                strokes.pop();
-                redraw();
-            } else if (action === 'clear') {
-                strokes.length = 0;
-                activeStroke = null;
-                activePointerId = null;
-                redraw();
-            } else if (action === 'cancel') {
-                close();
-            } else if (action === 'save') {
-                const fitted = fitStrokesToLimit(strokes);
-                const value = encodeStrokes(fitted);
-                if (typeof onSave === 'function') onSave(value || null);
-                close();
-            }
-            return;
+        if (!actionButton) return;
+        const action = actionButton.getAttribute('data-brush-action');
+        if (action === 'undo') {
+            strokes.pop();
+            redraw();
+        } else if (action === 'clear') {
+            strokes.length = 0;
+            activeStroke = null;
+            activePointerId = null;
+            redraw();
+        } else if (action === 'cancel') {
+            if (typeof onCancel === 'function') onCancel();
+        } else if (action === 'save') {
+            const fitted = fitStrokesToLimit(strokes);
+            const value = encodeStrokes(fitted);
+            if (typeof onSave === 'function') onSave(value || null);
         }
-        if (event.target === overlay) close();
     });
 
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.appendChild(overlay);
     redraw();
 }
