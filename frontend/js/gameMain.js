@@ -501,7 +501,7 @@ class FlyingChessGame extends FlyingChessGameBase {
                         botController.setBotDifficulties(botDifficulties);
                         botController.setEnabled(true);
 
-                        this.setupBotEmojis(firstPlayer, null, aiPlayerIds);
+                        this.setupBotEmojis(firstPlayer, aiPlayerIds);
                     } else {
                         botController.setEnabled(false);
                     }
@@ -545,7 +545,7 @@ class FlyingChessGame extends FlyingChessGameBase {
                     this.updatePlayerEmoji(humanPlayer, gameConfig.humanEmoji);
                 }
 
-                this.setupBotEmojis(humanPlayer, gameConfig.humanEmoji, bots);
+                this.setupBotEmojis(humanPlayer, bots);
 
                 if (gameConfig.botDifficulties) {
                     botController.setBotDifficulties(gameConfig.botDifficulties);
@@ -595,7 +595,7 @@ class FlyingChessGame extends FlyingChessGameBase {
                 this.updatePlayerEmoji(selectedPlayer, playerEmoji);
             }
 
-            this.setupBotEmojis(selectedPlayer, playerEmoji, activeBotNumbers);
+            this.setupBotEmojis(selectedPlayer, activeBotNumbers);
 
             gameState.setBotPlayers(activeBotNumbers);
 

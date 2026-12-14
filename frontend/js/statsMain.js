@@ -7,7 +7,7 @@ import { playerIdManager } from './playerIdManager.js';
 import { listGames, modeStats } from './statsStore.js';
 import { readRecentReplay, replayFileName, importReplayFile } from './replayShare.js';
 import { decodeArchive } from '../../shared/replayCodec.mjs';
-import { emojis } from '../assets/emojis.js';
+import { emojiSvg } from './emojiRender.js';
 import { playerNameManager } from './playerNameManager.js';
 import SettlementModal from './settlementModal.js';
 
@@ -210,7 +210,7 @@ function openDetail(gameId) {
     seats.forEach((seat) => {
         playerNameManager.setPlayerName(seat.seat, seat.name || `玩家${seat.seat}`);
         const holder = document.getElementById(`player-${seat.seat}-emoji`);
-        if (holder) holder.innerHTML = seat.emoji && emojis[seat.emoji] ? emojis[seat.emoji].svg : '';
+        if (holder) holder.innerHTML = emojiSvg(seat.emoji);
     });
 
     rankingCards.renderRankings(seats.map((seat) => ({

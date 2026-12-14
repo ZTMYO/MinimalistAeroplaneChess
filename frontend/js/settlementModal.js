@@ -17,6 +17,22 @@ function getDisplayName(player) {
     return playerNameManager.getPlayerName(player) || `玩家${player}`;
 }
 
+/* 座位表情既可能是普通表情键，也可能是自定义涂鸦字符串（brush:v1:...） */
+function seatEmojiKey(seat) {
+    if (!seat || !seat.emoji) return null;
+    return typeof seat.emoji === 'string' ? seat.emoji : (seat.emoji.key || null);
+}
+
+/* 联机局的座位资料只存在于游戏的玩家表里，sessionStorage 的 gameConfig 不带这些字段 */
+function liveSeatEmoji(color) {
+    const players = window.multiplayerGameManager?.players;
+    if (!players || typeof players.values !== 'function') return null;
+    for (const player of players.values()) {
+        if (player && player.color === color) return player.emoji || null;
+    }
+    return null;
+}
+
 /* 回放档案要带上座位信息（AI 与否、选定表情），还原时才摆得出原来的头像 */
 function seatConfig(color) {
     try {
@@ -570,7 +586,7 @@ class SettlementModal {
                     color,
                     nickname: getDisplayName(color),
                     isAI: Boolean(seat && seat.isAI),
-                    emoji: seat && seat.emoji ? seat.emoji.key : null
+                    emoji: seatEmojiKey(seat)
                 };
             }))
             : null;
@@ -659,7 +675,7 @@ class SettlementModal {
                 rank: (ranking && ranking.position) || 0,
                 name: getDisplayName(seat),
                 isAI: Boolean(seatConfigData && seatConfigData.isAI),
-                emoji: (seatConfigData && seatConfigData.emoji && seatConfigData.emoji.key) || null,
+                emoji: seatEmojiKey(seatConfigData) || liveSeatEmoji(seat),
                 progress: Math.round((ranking && ranking.progress) || 0),
                 finished: (ranking && ranking.finishedCount) || 0,
                 defeatCounts: (ranking && ranking.defeatCounts) || {},

@@ -6,6 +6,9 @@ import { audioManager } from './audioManager.js';
 import { resetTitlesViews } from './titlesGallery.js';
 import { DEFAULT_ENABLED_ITEMS, ITEM_BY_ID, ITEMS_IN_ORDER, MAX_ENABLED_ITEMS, normalizeEnabledItems } from '../../shared/items.mjs';
 import { energyIconSvg, itemIconSvg } from './itemCatalog.js';
+import { avatarSvg, isBrushAvatar, CUSTOM_AVATAR_KEY } from './avatarBrush.js';
+import { openAvatarBrushPanel } from './avatarBrushPanel.js';
+import { BRUSH_ICON_SVG } from './emojiRender.js';
 import './theme.js';
 window.audioManager = audioManager;
 
@@ -255,6 +258,7 @@ class PlayerSetup {
         this.selectedPlayer = 1;
         this.playerUsername = '玩家';
         this.selectedEmoji = defaultEmoji;
+        this.customAvatar = this.loadCustomAvatar();
         this.emojis = emojis;
         this.emojiNames = {
             smile: '微笑',
@@ -275,6 +279,8 @@ class PlayerSetup {
             naughty: '调皮',
             scorn: '不屑',
             speechless: '无语',
+            silent: '沉默',
+            shocked: '惊讶',
             kiss: '亲亲'
         };
         this.emojiList = Object.entries(emojis)
@@ -285,7 +291,8 @@ class PlayerSetup {
                 name: this.emojiNames[key] || key
             }));
         this.emojiKeys = this.emojiList.map(item => item.key);
-        this.currentEmojiIndex = this.emojiKeys.indexOf(defaultEmoji);
+        // 末尾多一个「自定义」槽位：只有停在这一格才能编辑自绘头像
+        this.currentEmojiIndex = this.customAvatar ? this.emojiKeys.length : this.emojiKeys.indexOf(defaultEmoji);
         // AI与棋子相关属性
         this.activeBots = new Set();
         this.botDifficulties = new Map();
@@ -1476,6 +1483,7 @@ class PlayerSetup {
         this.botDifficulties.clear();
         this.selectedPlayer = 1;
         this.selectedEmoji = 'smile'; // 使用默认表情字符串键而不是数字索引
+        this.currentEmojiIndex = this.emojiKeys ? Math.max(0, this.emojiKeys.indexOf(defaultEmoji)) : 0;
         this.selectedPieceCount = 4;
 
         // 更新UI显示
@@ -1607,6 +1615,8 @@ class PlayerSetup {
 
         const prevBtn = aiConfigPanel.querySelector('#prevEmoji');
         const nextBtn = aiConfigPanel.querySelector('#nextEmoji');
+        // 表情轮播末尾额外带一个「自定义」槽位
+        const slotCount = this.emojiKeys.length + 1;
 
         // 移除之前的事件监听器，避免重复绑定
         if (prevBtn) {
@@ -1614,8 +1624,8 @@ class PlayerSetup {
             const newPrevBtn = aiConfigPanel.querySelector('#prevEmoji');
             if (newPrevBtn) {
                 newPrevBtn.addEventListener('click', () => {
-                    this.currentEmojiIndex = (this.currentEmojiIndex - 1 + this.emojiKeys.length) % this.emojiKeys.length;
-                    this.selectedEmoji = this.emojiKeys[this.currentEmojiIndex];
+                    this.currentEmojiIndex = (this.currentEmojiIndex - 1 + slotCount) % slotCount;
+                    this.syncSelectedEmojiWithIndex();
                     this.updateCurrentEmojiDisplay();
                 });
             }
@@ -1626,11 +1636,34 @@ class PlayerSetup {
             const newNextBtn = aiConfigPanel.querySelector('#nextEmoji');
             if (newNextBtn) {
                 newNextBtn.addEventListener('click', () => {
-                    this.currentEmojiIndex = (this.currentEmojiIndex + 1) % this.emojiKeys.length;
-                    this.selectedEmoji = this.emojiKeys[this.currentEmojiIndex];
+                    this.currentEmojiIndex = (this.currentEmojiIndex + 1) % slotCount;
+                    this.syncSelectedEmojiWithIndex();
                     this.updateCurrentEmojiDisplay();
                 });
             }
+        }
+
+        // 只有停在「自定义」槽位时，点击头像预览才打开画板
+        const display = aiConfigPanel.querySelector('.current-emoji-display');
+        if (display && display.dataset.customBound !== '1') {
+            display.dataset.customBound = '1';
+            display.addEventListener('click', () => {
+                if (this.isCustomEmojiSlot()) this.openCustomAvatarEditor();
+            });
+        }
+    }
+
+    // 是否停在表情轮播末尾的「自定义」槽位
+    isCustomEmojiSlot() {
+        return Array.isArray(this.emojiKeys) && this.currentEmojiIndex === this.emojiKeys.length;
+    }
+
+    // 普通槽位写回表情键；自定义槽位则用已保存的涂鸦，避免开局用错头像
+    syncSelectedEmojiWithIndex() {
+        if (this.currentEmojiIndex >= 0 && this.currentEmojiIndex < this.emojiKeys.length) {
+            this.selectedEmoji = this.emojiKeys[this.currentEmojiIndex];
+        } else if (this.isCustomEmojiSlot() && this.customAvatar) {
+            this.selectedEmoji = this.customAvatar;
         }
     }
 
@@ -1809,6 +1842,15 @@ class PlayerSetup {
 
         const previewElement = aiConfigPanel.querySelector('#currentEmojiPreview');
         const nameElement = aiConfigPanel.querySelector('#currentEmojiName');
+        const displayElement = aiConfigPanel.querySelector('.current-emoji-display');
+
+        // 停在轮播末尾的「自定义」槽位：展示涂鸦（未绘制时显示画笔图标）
+        if (this.isCustomEmojiSlot()) {
+            if (displayElement) displayElement.classList.add('is-custom-slot');
+            this.renderCustomAvatarPreview();
+            return;
+        }
+        if (displayElement) displayElement.classList.remove('is-custom-slot');
 
         // 确保表情数据已加载
         if (!this.emojis || Object.keys(this.emojis).length === 0) {
@@ -1835,6 +1877,53 @@ class PlayerSetup {
         }
     }
 
+    // 读取本地保存的自定义头像
+    loadCustomAvatar() {
+        try {
+            const saved = localStorage.getItem(CUSTOM_AVATAR_KEY);
+            return isBrushAvatar(saved) ? saved : null;
+        } catch {
+            return null;
+        }
+    }
+
+    // 在表情预览位置渲染自定义头像
+    renderCustomAvatarPreview() {
+        const aiConfigPanel = document.querySelector('.ai-battle-config');
+        if (!aiConfigPanel) return;
+        const previewElement = aiConfigPanel.querySelector('#currentEmojiPreview');
+        const nameElement = aiConfigPanel.querySelector('#currentEmojiName');
+        if (!previewElement || !nameElement) return;
+
+        // 还没画过时用画笔图标占位，提示这里可以点开编辑
+        previewElement.innerHTML = this.customAvatar ? avatarSvg(this.customAvatar) : BRUSH_ICON_SVG;
+        nameElement.textContent = '自定义';
+        previewElement.classList.remove('player-1-color', 'player-2-color', 'player-3-color', 'player-4-color');
+        previewElement.classList.add(`player-${this.selectedPlayer}-color`);
+    }
+
+    // 打开涂鸦面板；保存后写入本地，停在自定义格时立即成为本局所选表情
+    openCustomAvatarEditor() {
+        openAvatarBrushPanel({
+            initialValue: this.customAvatar,
+            colorVar: `--player-${this.selectedPlayer || 1}-color`,
+            onSave: (value) => {
+                this.customAvatar = value;
+                try {
+                    if (value) localStorage.setItem(CUSTOM_AVATAR_KEY, value);
+                    else localStorage.removeItem(CUSTOM_AVATAR_KEY);
+                } catch (error) {
+                    console.warn('保存自定义头像失败:', error);
+                }
+                // 停在自定义格时，保存即代表选用这份头像；清空则回到默认表情
+                if (this.isCustomEmojiSlot()) {
+                    this.selectedEmoji = value || defaultEmoji;
+                }
+                this.updateCurrentEmojiDisplay();
+            }
+        });
+    }
+
     loadEmojiPreviews() {
         // 确保表情数据已加载
         if (!this.emojis || !this.emojiKeys || this.emojiKeys.length === 0) {
@@ -1842,13 +1931,14 @@ class PlayerSetup {
             return;
         }
 
-        // 确保当前表情索引有效
-        if (this.currentEmojiIndex < 0 || this.currentEmojiIndex >= this.emojiKeys.length) {
+        // 索引范围含末尾的「自定义」槽位
+        const slotCount = this.emojiKeys.length + 1;
+        if (this.currentEmojiIndex < 0 || this.currentEmojiIndex >= slotCount) {
             this.currentEmojiIndex = 0;
         }
 
-        // 确保选中的表情与索引匹配
-        this.selectedEmoji = this.emojiKeys[this.currentEmojiIndex];
+        // 停在自定义槽位时保留上一次的普通表情
+        this.syncSelectedEmojiWithIndex();
         this.updateCurrentEmojiDisplay();
     }
 
@@ -2163,6 +2253,13 @@ class PlayerSetup {
                 // 恢复选中的表情
                 if (config.selectedEmoji !== undefined) {
                     this.selectedEmoji = config.selectedEmoji;
+                    if (isBrushAvatar(this.selectedEmoji)) {
+                        this.customAvatar = this.selectedEmoji;
+                        this.currentEmojiIndex = this.emojiKeys.length;
+                    } else {
+                        const restoredIndex = this.emojiKeys.indexOf(this.selectedEmoji);
+                        if (restoredIndex !== -1) this.currentEmojiIndex = restoredIndex;
+                    }
                     this.updateCurrentEmojiDisplay();
                 }
 

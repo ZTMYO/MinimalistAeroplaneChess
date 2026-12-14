@@ -277,7 +277,8 @@ async function startAuthoritySession(gameSession) {
   const players = Array.from(gameSession.players.values()).map(p => ({
     color: p.color,
     nickname: p.nickname || `玩家${p.color}`,
-    isAI: Boolean(p.isAI)
+    isAI: Boolean(p.isAI),
+    emoji: p.emoji || ''
   }));
   const session = await authority.createAuthoritySession({
     gameSessionId: gameSession.gameSessionId,

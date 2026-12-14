@@ -21,6 +21,7 @@ import { energyManager } from './energyManager.js';
 import { energyDisplay } from './energyDisplay.js';
 import { skillManager } from './skillManager.js';
 import { engineAdapter } from './engineAdapter.js';
+import { emojiSvg } from './emojiRender.js';
 
 export class FlyingChessGameBase {
     constructor() {
@@ -154,32 +155,29 @@ export class FlyingChessGameBase {
         }
     }
 
-    // 更新玩家表情显示
-    async updatePlayerEmoji(playerNumber, emojiKey) {
+    // 更新玩家表情显示（普通表情与自定义涂鸦共用同一套渲染）
+    updatePlayerEmoji(playerNumber, emojiKey) {
         try {
-            const { emojis } = await import('../assets/emojis.js');
+            const svg = emojiSvg(emojiKey);
+            if (!svg) return;
 
-            if (emojis[emojiKey]) {
-                const emojiElements = document.querySelectorAll(`#player-${playerNumber}-emoji`);
-                emojiElements.forEach(element => {
-                    element.innerHTML = emojis[emojiKey].svg;
-                });
+            const emojiElements = document.querySelectorAll(`#player-${playerNumber}-emoji`);
+            emojiElements.forEach(element => {
+                element.innerHTML = svg;
+            });
 
-                const mobileEmojiElements = document.querySelectorAll(`#player-${playerNumber}-emoji-mobile`);
-                mobileEmojiElements.forEach(element => {
-                    element.innerHTML = emojis[emojiKey].svg;
-                });
-            }
+            const mobileEmojiElements = document.querySelectorAll(`#player-${playerNumber}-emoji-mobile`);
+            mobileEmojiElements.forEach(element => {
+                element.innerHTML = svg;
+            });
         } catch (error) {
             console.error('加载表情失败:', error);
         }
     }
 
     // 为机器人玩家设置表情
-    async setupBotEmojis(humanPlayerNumber, humanPlayerEmoji = null, activeBotNumbers = null) {
+    setupBotEmojis(humanPlayerNumber, activeBotNumbers = null) {
         try {
-            await import('../assets/emojis.js');
-
             const botsToSetup = activeBotNumbers || [1, 2, 3, 4].filter(i => i !== humanPlayerNumber);
 
             for (const i of botsToSetup) {

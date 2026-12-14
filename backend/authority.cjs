@@ -151,7 +151,7 @@ class AuthoritySession {
             format: 1,
             ...config,
             seed: this.seed,
-            players: players.map((player) => [player.color, player.nickname, player.isAI ? 1 : 0]),
+            players: players.map((player) => [player.color, player.nickname, player.isAI ? 1 : 0, player.emoji || '']),
             happy: config.happy ? 1 : 0,
             skillMode: config.skillMode ? 1 : 0,
             finished: this.state.phase === 'ended' ? 1 : 0,
