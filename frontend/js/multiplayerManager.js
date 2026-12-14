@@ -2,7 +2,12 @@ import { reconnectManager } from './reconnectManager.js';
 import { nicknameGenerator } from './nicknameGenerator.js';
 import { modeStats } from './statsStore.js';
 import { itemIconSvg } from './itemCatalog.js';
+import { showMessage } from './messageStack.js';
 import { ITEM_BY_ID, normalizeEnabledItems } from '../../shared/items.mjs';
+
+// 服务端「同一身份被新页面接管」时使用的业务关闭码，需与 websocketClient.js 保持一致
+// （4001 已被「切回前台立即 ping 超时」占用，这里用 4002）
+const SESSION_TAKEOVER_CODE = 4002;
 
 // 本地乐观改动（AI 名单）最多压这么久：服务端一直没回声就别再挡着权威名单
 const AI_OP_TTL_MS = 4000;
@@ -38,6 +43,7 @@ class MultiplayerManager {
         this.maxReconnectAttempts = 5;
         this.isDestroyed = false;
         this.isLeavingRoom = false; // 标志：正在主动离开房间
+        this.takenOver = false; // 标志：本页已被同身份的新页面接管，不再重连
 
         this._backGuardEnabled = false;
         this._suppressNextPopstate = false;
@@ -289,6 +295,8 @@ class MultiplayerManager {
         // rejoinRoom，人还在就刷新面板；被移出 / 局已开由错误分支把他送回首页
         this.visibilityHandler = () => {
             if (document.visibilityState !== 'visible') return;
+            // 已被同身份的新页面接管：切回前台也不要再抢连接
+            if (this.takenOver) return;
             const roomCode = this.roomCode || (this.currentRoom && this.currentRoom.code);
             // 只在「确实已在一间房间里」时核对：建房/加入的加载阶段房间号可能还是空的或上一间的残留
             if (!roomCode || !this.currentRoom || this.isLeavingRoom || this.isDestroyed) return;
@@ -899,6 +907,11 @@ class MultiplayerManager {
 
     // WebSocket连接
     async connectToServer() {
+        // 已被新页面接管：本页不再建立任何连接，避免它又反过来把新页面踢掉
+        // （想重新使用这一页，刷新即可，刷新后算作新页面接管）
+        if (this.takenOver) {
+            return false;
+        }
         if (this.wsClient && this.wsClient.isConnected) {
             return true;
         }
@@ -918,9 +931,18 @@ class MultiplayerManager {
         // 替换旧连接前先摘掉回调并断开，防止旧 socket 自己重连后继续派发消息
         if (this.wsClient) {
             try {
-                this.wsClient.messageHandlers.clear();
-                this.wsClient.attemptReconnect = () => {};
-                this.wsClient.disconnect(1000, 'Replaced by new connection');
+                const old = this.wsClient;
+                old.messageHandlers.clear();
+                old.attemptReconnect = () => {};
+                // 被替换的旧连接要彻底哑掉：服务端可能把它当成「另一条同身份连接」踢掉（4002），
+                // 若还留着回调，本页会误以为自己被别的页面接管了。
+                if (old.ws) {
+                    old.ws.onopen = null;
+                    old.ws.onmessage = null;
+                    old.ws.onclose = null;
+                    old.ws.onerror = null;
+                }
+                old.disconnect(1000, 'Replaced by new connection');
             } catch (e) {
                 // ignore
             }
@@ -930,12 +952,17 @@ class MultiplayerManager {
         try {
             // 动态导入WebSocketClient
             const { WebSocketClient } = await import('./websocketClient.js');
-            this.wsClient = new WebSocketClient();
+            // 把这一轮的 client 固定下来：下面的事件回调只认它。
+            // 否则被本页换掉的旧连接（重连/替换时的残留 socket）也会把事件派发进来，
+            // 它被服务端以 4002 踢掉时，本页会误以为自己被别的页面接管。
+            const client = new WebSocketClient();
+            this.wsClient = client;
 
             return new Promise((resolve, reject) => {
-                const originalOnOpen = this.wsClient.onOpen.bind(this.wsClient);
+                const originalOnOpen = client.onOpen.bind(client);
 
-                this.wsClient.onOpen = (event) => {
+                client.onOpen = (event) => {
+                    if (this.wsClient !== client) return;
                     // 先调用原始的onOpen方法设置isConnected状态
                     originalOnOpen(event);
 
@@ -982,13 +1009,24 @@ class MultiplayerManager {
                     resolve(true);
                 };
 
-                this.wsClient.onError = (error) => {
+                client.onError = (error) => {
+                    if (this.wsClient !== client) return;
                     console.error('WebSocket连接错误:', error);
                     reject(error);
                 };
 
-                this.wsClient.onClose = (event) => {
+                client.onClose = (event) => {
+                    // 已被本页替换掉的旧连接：它的关闭/接管事件与本页无关
+                    if (this.wsClient !== client) return;
                     console.log('WebSocket连接关闭', event);
+
+                    // 同一身份在别的页面进入：本页交还连接，提示后不再重连。
+                    // 这里必须自己判断一次：本方法覆盖了 WebSocketClient 的 onClose，
+                    // 否则 4002 会被当成普通异常断开，两个页面互相踢成死循环。
+                    if (event && (event.code === SESSION_TAKEOVER_CODE || client.takenOver)) {
+                        this.handleSessionTakeover();
+                        return;
+                    }
 
                     // 如果正在主动离开房间，不要重连也不要显示状态
                     if (this.isLeavingRoom) {
@@ -1010,7 +1048,7 @@ class MultiplayerManager {
                 const wsUrl = window.location.protocol === 'https:'
                     ? `wss://${window.location.host}/ws`
                     : `ws://${window.location.host.replace(/:\d+/, ':3001')}`;
-                this.wsClient.connect(wsUrl);
+                client.connect(wsUrl);
             });
         } catch (error) {
             console.error('连接服务器失败:', error);
@@ -1018,7 +1056,49 @@ class MultiplayerManager {
         }
     }
 
+    /**
+     * 同一身份在别的页面进入：本页停止心跳、轮询与重连，提示后回首页。
+     * 标记挂在本管理器上，因为每次重连都会新建 WebSocketClient，实例上的标记会丢。
+     */
+    handleSessionTakeover(message = '该账号已在其他页面进入') {
+        if (this.takenOver) return;
+        this.takenOver = true;
+        this._roomLeftConfirmed = true; // 别让回首页的跳转再触发一轮重连提示
+
+        this.stopPublicRoomsAutoRefresh();
+
+        if (this.wsClient) {
+            try {
+                this.wsClient.takenOver = true;
+                this.wsClient.isConnected = false;
+                this.wsClient.stopHeartbeat();
+                // 断掉残留 socket，但不把引用置空：本页按钮误触时不会因为 wsClient 为 null 抛错，
+                // 而 sendMessage 在 ws 为空时只会排队，不会再把新页面踢掉。
+                if (this.wsClient.ws) {
+                    this.wsClient.ws.close(SESSION_TAKEOVER_CODE, 'sessionTakeover');
+                    this.wsClient.ws = null;
+                }
+            } catch (error) {
+                // ignore
+            }
+        }
+
+        // 本页已停用：先给一条提示，随后回首页（首页会再说明一次原因）
+        showMessage(`${message}，即将返回首页`, { key: 'sessionTakeover', sticky: true });
+        setTimeout(() => {
+            try {
+                window.location.replace('/?reason=sessionTakeover');
+            } catch (error) {
+                window.location.href = '/';
+            }
+        }, 2000);
+    }
+
     attemptReconnect() {
+        // 已被新页面接管：不再重连，否则两个页面会无限互踢
+        if (this.takenOver) {
+            return;
+        }
         // 如果正在主动离开房间，不要重连
         if (this.isLeavingRoom) {
             console.log('主动退出房间，取消重连');
@@ -1159,6 +1239,13 @@ class MultiplayerManager {
         this.wsClient.onMessageType('connectionLost', (event) => {
             console.log('连接丢失，尝试重连...', event);
             this.attemptReconnect();
+        });
+
+        // 同一身份在别的页面进入：由 WebSocketClient 收到消息后通知这里。
+        // 不能只靠 4002 的 onClose：客户端在收到接管消息时就会把 socket 置空，
+        // 那条连接的关闭事件会被「只认当前 socket」的守卫忽略掉。
+        this.wsClient.onMessageType('sessionTakeover', (payload) => {
+            this.handleSessionTakeover(payload && payload.message);
         });
 
         this.wsClient.onMessageType('roomsList', (message) => {
@@ -1552,8 +1639,9 @@ class MultiplayerManager {
 
                             // 如果需要同步到服务器
                             if (shouldSyncNickname && this.wsClient) {
+                                const client = this.wsClient;
                                 setTimeout(() => {
-                                    this.wsClient.updateNickname(nicknameToRestore, { manualInput: false });
+                                    client.updateNickname(nicknameToRestore, { manualInput: false });
                                 }, 100);
                             }
                         } else {
@@ -1730,8 +1818,9 @@ class MultiplayerManager {
 
                         // 如果需要同步到服务器
                         if (shouldSyncNickname && this.wsClient) {
+                            const client = this.wsClient;
                             setTimeout(() => {
-                                this.wsClient.updateNickname(nicknameToRestore, { manualInput: false });
+                                client.updateNickname(nicknameToRestore, { manualInput: false });
                             }, 100);
                         }
                     } else {

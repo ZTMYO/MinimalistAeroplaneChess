@@ -2336,7 +2336,8 @@ document.addEventListener('DOMContentLoaded', () => {
         gameStarted: '该房间的对局已开始',
         roomGone: '房间已不存在',
         notInRoom: '你已不在该房间中',
-        roomFull: '房间已满员'
+        roomFull: '房间已满员',
+        sessionTakeover: '该账号已在其他页面进入'
     }[reason];
     if (reasonText) {
         const errorEl = document.createElement('div');

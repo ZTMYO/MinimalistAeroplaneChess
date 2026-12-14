@@ -1,4 +1,10 @@
 import { playerIdManager } from './playerIdManager.js';
+import { showMessage } from './messageStack.js';
+
+// 服务端「同一身份被新页面接管」时使用的业务关闭码。
+// 不要用 4001：本文件 checkConnectionOnResume 的「切回前台立即 ping 超时」已经在用 4001。
+const SESSION_TAKEOVER_CODE = 4002;
+
 
 export class WebSocketClient {
     constructor() {
@@ -18,6 +24,7 @@ export class WebSocketClient {
         this.lastPongTime = Date.now(); // 上次收到pong的时间
         this.visibilityChangeHandler = null; // 页面可见性变化处理器
         this.isReconnecting = false; // 是否正在重连中
+        this.takenOver = false; // 是否已被新页面接管（接管后不再重连）
         this.pendingMessages = []; // 断线期间攒下的消息，重连成功后补发
 
         // 服务器地址配置 - 根据当前环境动态设置
@@ -53,28 +60,45 @@ export class WebSocketClient {
      */
     connect(serverUrl = null) {
         return new Promise((resolve, reject) => {
+            if (this.takenOver) {
+                reject(new Error('当前页面已被其他页面接管'));
+                return;
+            }
             try {
                 if (serverUrl) {
                     this.serverUrl = serverUrl;
                 }
-                this.ws = new WebSocket(this.serverUrl);
+                const socket = new WebSocket(this.serverUrl);
+                this.ws = socket;
 
-                this.ws.onopen = (event) => {
+                // 只处理「当前这条 socket」的事件：重连/替换后旧 socket 可能还会吐消息和
+                // 关闭事件，若照单全收，本页会把旧连接被踢的 4002 误当成自己被别的页面接管。
+                socket.onopen = (event) => {
+                    if (this.ws !== socket) return;
                     this.onOpen(event);
                     resolve(true);
                 };
 
-                this.ws.onmessage = this.onMessage;
-                this.ws.onclose = this.onClose;
-                this.ws.onerror = (event) => {
+                socket.onmessage = (event) => {
+                    if (this.ws !== socket) return;
+                    this.onMessage(event);
+                };
+
+                socket.onclose = (event) => {
+                    if (this.ws !== socket) return;
+                    this.onClose(event);
+                };
+
+                socket.onerror = (event) => {
+                    if (this.ws !== socket) return;
                     this.onError(event);
                     reject(new Error('WebSocket连接失败'));
                 };
 
                 // 设置连接超时
                 setTimeout(() => {
-                    if (!this.isConnected && this.ws) {
-                        this.ws.close();
+                    if (!this.isConnected && this.ws === socket) {
+                        socket.close();
                         reject(new Error('连接超时'));
                     }
                 }, 5000);
@@ -101,7 +125,9 @@ export class WebSocketClient {
         }
         this.isConnected = false;
         this.roomCode = null;
-        this.playerId = null;
+        // 身份是浏览器级的（localStorage 里的那个 playerId），不随连接销毁。
+        // 置空会让之后任何一条消息的首包丢掉 playerId，服务端就会凭空发一个新号。
+        this.playerId = playerIdManager.getPlayerId();
         this.isHost = false;
     }
 
@@ -116,7 +142,7 @@ export class WebSocketClient {
                 type: type,
                 data: data,
                 timestamp: Date.now(),
-                playerId: this.playerId, // 确保每个消息都包含playerId
+                playerId: this.playerId || playerIdManager.getPlayerId(), // 确保每个消息都包含playerId
                 roomCode: this.roomCode
             };
 
@@ -262,6 +288,7 @@ export class WebSocketClient {
         this.reconnectAttempts = 0;
 
         // 立即发送身份确认消息，确保服务器使用正确的playerId
+        this.playerId = this.playerId || playerIdManager.getPlayerId();
         this.sendMessage('identify', {
             playerId: this.playerId
         });
@@ -301,6 +328,12 @@ export class WebSocketClient {
                 return; // 不需要进一步处理
             }
 
+            // 同一身份被新页面接管：提示并彻底停掉本页连接，不再重连
+            if (message.type === 'sessionTakeover') {
+                this.handleSessionTakeover(message.message);
+                return;
+            }
+
             // 处理特殊的系统消息
             if (message.type === 'roomCreated') {
                 this.roomCode = message.room?.code;
@@ -328,6 +361,12 @@ export class WebSocketClient {
         // 停止心跳
         this.stopHeartbeat();
 
+        // 被新页面接管：只提示接管，不再走「断开→重连」流程
+        if (event.code === SESSION_TAKEOVER_CODE || this.takenOver) {
+            this.handleSessionTakeover();
+            return;
+        }
+
         // 触发断开连接事件
         if (this.messageHandlers.has('disconnected')) {
             this.messageHandlers.get('disconnected')(event);
@@ -354,9 +393,36 @@ export class WebSocketClient {
     }
 
     /**
+     * 同一身份在别的页面进入：本页停止心跳与重连，并给出提示
+     * 服务端会紧跟着关闭这条连接，这里先把标记立起来，避免关闭后又被拉去重连。
+     */
+    handleSessionTakeover(message = '该账号已在其他页面进入') {
+        if (this.takenOver) return;
+        this.takenOver = true;
+        this.isConnected = false;
+        this.stopHeartbeat();
+
+        if (this.ws) {
+            try {
+                this.ws.close(SESSION_TAKEOVER_CODE, 'sessionTakeover');
+            } catch (error) {
+                // ignore
+            }
+            this.ws = null;
+        }
+
+        showMessage(message, { key: 'sessionTakeover', sticky: true });
+
+        if (this.messageHandlers.has('sessionTakeover')) {
+            this.messageHandlers.get('sessionTakeover')({ message });
+        }
+    }
+
+    /**
      * 尝试重连
      */
     attemptReconnect() {
+        if (this.takenOver) return;
         this.reconnectAttempts++;
         const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1); // 指数退避
 
@@ -402,6 +468,12 @@ export class WebSocketClient {
 
                 // 设置超时检测：如果在pongTimeout时间内没收到pong，认为连接已断开
                 this.heartbeatTimeout = setTimeout(() => {
+                    // 后台标签页的定时器和网络回执都会被系统节流，pong 迟到不等于连接已死。
+                    // 这时主动断开会让后台页稍后重连、把前台正在用的页面踢掉，所以交给
+                    // 切回前台时的 checkConnectionOnResume 复核。
+                    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+                        return;
+                    }
                     console.warn('心跳超时，WebSocket可能已断开');
                     // 主动关闭连接，触发重连机制
                     if (this.ws) {
@@ -476,6 +548,7 @@ export class WebSocketClient {
      * 后台挂起的 socket 常是「假活着」（readyState 仍写着 OPEN），所以调用方不用先查状态。
      */
     treatAsDisconnected(reason = 'connection_lost') {
+        if (this.takenOver) return;
         this.isConnected = false;
         this.stopHeartbeat();
         try {
@@ -484,11 +557,14 @@ export class WebSocketClient {
             // ignore
         }
         this.ws = null;
-        // 和「切回前台发现断线」走同一条链路
+        // 和「切回前台发现断线」走同一条链路。
+        // 上层注册了 connectionLost 就交给它重连，这里不能再排一条：
+        // 两条重连会建出两条 socket，后建的那条会把先建的当成「另一个页面」踢掉。
         if (this.messageHandlers.has('connectionLost')) {
             this.messageHandlers.get('connectionLost')({ reason });
+        } else {
+            this.attemptReconnect();
         }
-        this.attemptReconnect();
     }
 
     /**
@@ -505,6 +581,9 @@ export class WebSocketClient {
      * 页面切回前台时检查连接状态
      */
     checkConnectionOnResume() {
+        // 已被别的页面接管：本页不该再建立/重建连接
+        if (this.takenOver) return;
+
         // 检查WebSocket状态
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
             console.log('WebSocket已断开，触发重连...');
@@ -524,11 +603,12 @@ export class WebSocketClient {
             // 发送立即检测ping
             this.sendMessage('ping', { timestamp: Date.now(), immediate: true });
 
-            // 设置短超时检测
+            // 设置短超时检测（只关发 ping 的那条连接，别误伤之后新建的 socket）
+            const probedSocket = this.ws;
             const immediateTimeout = setTimeout(() => {
                 console.warn('立即检测ping超时，连接可能已断开');
-                if (this.ws) {
-                    this.ws.close(4001, 'Immediate ping timeout');
+                if (probedSocket && this.ws === probedSocket) {
+                    probedSocket.close(4001, 'Immediate ping timeout');
                 }
             }, 3000); // 3秒超时
 

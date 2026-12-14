@@ -47,6 +47,7 @@ class MultiplayerGameManager {
         this.defeatedChessPositionCache = new Map(); // key: player-chessIndex，值: { x, y, timestamp }
 
         this.disableReconnect = false;
+        this.takenOver = false; // 是否已被同身份的新页面接管
         this.gameInstance = null;
         this.isConnected = false;
         this.isOnlineMode = false; // 初始化为false，在init时设置为true
@@ -660,17 +661,27 @@ class MultiplayerGameManager {
                             this._wsAlive = true;
                             return;
                         }
+                        // 同一身份在别的页面进入：本页交还连接，提示后回主页
+                        if (data && data.type === 'sessionTakeover') {
+                            this.handleSessionTakeover(data.message);
+                            return;
+                        }
                         this.handleMessage(data);
                     } catch (error) {
                         console.error('解析WebSocket消息失败:', error);
                     }
                 };
 
-                socket.onclose = () => {
+                socket.onclose = (event) => {
                     if (this.wsClient !== socket) return;
                     console.log('游戏内WebSocket连接已关闭');
                     this.isConnected = false;
                     this.stopWsHeartbeat();
+                    if (event && event.code === 4002) {
+                        this.handleSessionTakeover();
+                        return;
+                    }
+                    if (this.takenOver) return;
                     if (!this.disableReconnect) {
                         this._didDisconnectOnce = true;
                         this.attemptReconnect();
@@ -765,7 +776,7 @@ class MultiplayerGameManager {
      * 尝试重新连接
      */
     async attemptReconnect() {
-        if (this.disableReconnect) {
+        if (this.disableReconnect || this.takenOver) {
             return;
         }
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
@@ -2495,6 +2506,24 @@ class MultiplayerGameManager {
      */
     showConnectionError() {
         this.abortToHome('与服务器的连接已断开，即将返回主页');
+    }
+
+    /**
+     * 同一身份在别的页面进入：本页停止心跳与重连，提示后回主页
+     * 服务端随即会以 4002 关闭这条连接，这里先立标记，免得 onclose 又触发重连。
+     */
+    handleSessionTakeover(message = '该账号已在其他页面进入') {
+        if (this.takenOver) return;
+        this.takenOver = true;
+        this.stopWsHeartbeat();
+        if (this.wsClient) {
+            try {
+                this.wsClient.close(4002, 'sessionTakeover');
+            } catch (error) {
+                // ignore
+            }
+        }
+        this.abortToHome(`${message}，即将返回主页`);
     }
 
     /**

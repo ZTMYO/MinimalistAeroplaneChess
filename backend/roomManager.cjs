@@ -644,7 +644,28 @@ class RoomManager {
   }
 
   setPlayerConnection(playerId, ws) {
+    const previous = this.playerConnections.get(playerId);
     this.playerConnections.set(playerId, ws);
+
+    // 同一身份只保留一条活跃连接：新页面接管后，旧连接收到提示并被关闭（业务码 4002），
+    // 客户端据此停止重连，避免两个页面来回抢连接、后台冒出一堆同名玩家。
+    // 注意别用 4001：前端「切回前台立即 ping 超时」已经在用 4001 关闭连接。
+    if (previous && previous !== ws && previous.readyState === WebSocket.OPEN && ws.readyState === WebSocket.OPEN) {
+      try {
+        previous.send(JSON.stringify({
+          type: 'sessionTakeover',
+          message: '该账号已在其他页面进入'
+        }));
+      } catch (error) {
+        // 旧连接已不可写，直接关闭即可
+      }
+      try {
+        previous.close(4002, 'sessionTakeover');
+      } catch (error) {
+        // ignore
+      }
+    }
+
     if (deps.stats) {
       deps.stats.recordPlayerConnected(playerId);
       deps.stats.recordConnectionCount(this.playerConnections.size);
