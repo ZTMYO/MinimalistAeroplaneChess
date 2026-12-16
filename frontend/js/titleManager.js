@@ -141,6 +141,23 @@ const FAMILIES = [
         ]
     },
     {
+        key: 'remote_dice_kills',
+        value: (s, p) => s.remoteDiceKills?.[p] || 0,
+        itemOnly: true,
+        levels: [
+            { id: 'remote_dice_kill', name: '指哪打哪', desc: '用遥控骰子击败对手棋子 5 次', min: 5, tier: 'legendary' }
+        ]
+    },
+    {
+        key: 'drone_kills',
+        value: (s, p) => s.droneKills?.[p] || 0,
+        itemOnly: true,
+        levels: [
+            { id: 'borrow_knife', name: '借刀杀人', desc: '用无人机击败对手棋子 2 次', min: 2, tier: 'epic' },
+            { id: 'pierce_mountain', name: '隔山打牛', desc: '用无人机击败对手棋子 5 次', min: 5, tier: 'legendary' }
+        ]
+    },
+    {
         key: 'poly_high',
         value: (s, p) => (s.polyhedralMax?.[p] >= 12 ? 1 : 0),
         itemOnly: true,

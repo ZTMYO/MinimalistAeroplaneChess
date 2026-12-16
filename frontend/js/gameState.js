@@ -130,6 +130,8 @@ class GameState {
             shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },         // 护盾阻挡对手的次数（金钟罩）
             trapHits: { 1: 0, 2: 0, 3: 0, 4: 0 },             // 陷阱触发次数（蛛丝马迹）
             freezeSixes: { 1: 0, 2: 0, 3: 0, 4: 0 },          // 冰冻枪冻出 6 层的次数（霜华乍现）
+            remoteDiceKills: { 1: 0, 2: 0, 3: 0, 4: 0 },
+            droneKills: { 1: 0, 2: 0, 3: 0, 4: 0 },
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 连续无法起飞的次数
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },   // 历史最长连续1点（连击断了也留着）
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 }, // 历史最长连续无法起飞
@@ -383,6 +385,8 @@ class GameState {
             shieldBlocks: { 1: 0, 2: 0, 3: 0, 4: 0 },
             trapHits: { 1: 0, 2: 0, 3: 0, 4: 0 },
             freezeSixes: { 1: 0, 2: 0, 3: 0, 4: 0 },
+            remoteDiceKills: { 1: 0, 2: 0, 3: 0, 4: 0 },
+            droneKills: { 1: 0, 2: 0, 3: 0, 4: 0 },
             consecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveOnes: { 1: 0, 2: 0, 3: 0, 4: 0 },
             maxConsecutiveNoTakeoff: { 1: 0, 2: 0, 3: 0, 4: 0 },
@@ -572,6 +576,16 @@ class GameState {
     recordFreezeSix(player) {
         if (!this.titleStats.freezeSixes || this.titleStats.freezeSixes[player] === undefined) return;
         this.titleStats.freezeSixes[player] += 1;
+    }
+
+    recordRemoteDiceKill(player) {
+        if (!this.titleStats.remoteDiceKills || this.titleStats.remoteDiceKills[player] === undefined) return;
+        this.titleStats.remoteDiceKills[player] += 1;
+    }
+
+    recordDroneKill(player) {
+        if (!this.titleStats.droneKills || this.titleStats.droneKills[player] === undefined) return;
+        this.titleStats.droneKills[player] += 1;
     }
 
     // 记录起飞尝试结果（用于称号统计）

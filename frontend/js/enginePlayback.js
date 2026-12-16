@@ -752,6 +752,8 @@ async function handleEvent(event, lastDiceValue = 0, lastDiceItem = null) {
             break;
         case 'beat':
             recordKillTitles(event.player, event.targetPlayer, event.chess, { allowUnarmed: Boolean(event.trap) });
+            if (event.itemRoll === 'remote-dice' && !event.trap) gameState.recordRemoteDiceKill(event.player);
+            if (event.drone && event.targetPlayer !== event.player) gameState.recordDroneKill(event.player);
             if (!event.trap && !event.drone && currentMoveChess && currentMoveChess.player === event.player) {
                 gameState.recordBeatenBy(event.targetPlayer, event.player, currentMoveChess.chess);
                 gameState.recordKill(event.player, currentMoveChess.chess, event.targetPlayer);

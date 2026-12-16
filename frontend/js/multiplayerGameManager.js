@@ -2030,6 +2030,8 @@ class MultiplayerGameManager {
             bounceSteps: { ...gs.titleStats.bounceSteps },
             trapHits: { ...gs.titleStats.trapHits },
             freezeSixes: { ...gs.titleStats.freezeSixes },
+            remoteDiceKills: { ...gs.titleStats.remoteDiceKills },
+            droneKills: { ...gs.titleStats.droneKills },
             revengeKills: { ...gs.titleStats.revengeKills },
             // 道具模式称号数据
             maxTeleportDistance: { ...gs.titleStats.maxTeleportDistance },
@@ -2085,6 +2087,8 @@ class MultiplayerGameManager {
         if (titleStats.bounceSteps) gs.titleStats.bounceSteps = titleStats.bounceSteps;
         if (titleStats.trapHits) gs.titleStats.trapHits = titleStats.trapHits;
         if (titleStats.freezeSixes) gs.titleStats.freezeSixes = titleStats.freezeSixes;
+        if (titleStats.remoteDiceKills) gs.titleStats.remoteDiceKills = titleStats.remoteDiceKills;
+        if (titleStats.droneKills) gs.titleStats.droneKills = titleStats.droneKills;
         if (titleStats.revengeKills) gs.titleStats.revengeKills = titleStats.revengeKills;
         if (titleStats.maxTeleportDistance) gs.titleStats.maxTeleportDistance = titleStats.maxTeleportDistance;
         if (titleStats.maxMoveDistance) gs.titleStats.maxMoveDistance = titleStats.maxMoveDistance;
@@ -2200,6 +2204,8 @@ class MultiplayerGameManager {
                         if (ts.polyhedralMin) window.gameState.titleStats.polyhedralMin = ts.polyhedralMin;
                         if (ts.skillUseCount) window.gameState.titleStats.skillUseCount = ts.skillUseCount;
                         if (ts.freezeSixes) window.gameState.titleStats.freezeSixes = ts.freezeSixes;
+                        if (ts.remoteDiceKills) window.gameState.titleStats.remoteDiceKills = ts.remoteDiceKills;
+                        if (ts.droneKills) window.gameState.titleStats.droneKills = ts.droneKills;
                         // 其他统计
                         if (ts.totalDistance) window.gameState.totalDistance = ts.totalDistance;
                         if (ts.totalEnergyGained) window.gameState.totalEnergyGained = ts.totalEnergyGained;
@@ -2341,6 +2347,8 @@ class MultiplayerGameManager {
                         if (ts.polyhedralMin) window.gameState.titleStats.polyhedralMin = ts.polyhedralMin;
                         if (ts.skillUseCount) window.gameState.titleStats.skillUseCount = ts.skillUseCount;
                         if (ts.freezeSixes) window.gameState.titleStats.freezeSixes = ts.freezeSixes;
+                        if (ts.remoteDiceKills) window.gameState.titleStats.remoteDiceKills = ts.remoteDiceKills;
+                        if (ts.droneKills) window.gameState.titleStats.droneKills = ts.droneKills;
                         if (ts.totalDistance) window.gameState.totalDistance = ts.totalDistance;
                         if (ts.totalEnergyGained) window.gameState.totalEnergyGained = ts.totalEnergyGained;
                         if (ts.skillUsage) window.gameState.skillUsage = ts.skillUsage;
