@@ -5182,6 +5182,37 @@ html[data-assist="on"] #board-svg use[href="#chess"].chess-movable.drone-piece {
     animation-delay: 0.8s;
 }
 
+.rainbow-title > span:last-child {
+    position: relative;
+}
+
+.santa-hat {
+    position: absolute;
+    top: -12px;
+    right: -5px;
+    width: 40px;
+    height: 40px;
+    transform: rotate(21deg);
+    transform-origin: 50% 90%;
+    pointer-events: none;
+    animation: santaHatSway 3.6s ease-in-out infinite;
+    z-index: 2;
+}
+
+html:not([data-christmas="on"]) .santa-hat {
+    display: none;
+}
+
+@keyframes santaHatSway {
+    0%, 100% {
+        transform: rotate(21deg);
+    }
+
+    50% {
+        transform: rotate(16deg);
+    }
+}
+
 @keyframes titleJump {
 
     0%,

@@ -10,6 +10,7 @@
     <title>极简飞行棋</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <script>try{document.documentElement.dataset.theme=localStorage.getItem("flyingChess.theme")==="dark"?"dark":"light";}catch(e){}</script>
+    <script>try{var d=new Date();if(d.getMonth()===11&&d.getDate()>=18&&d.getDate()<=25)document.documentElement.dataset.christmas="on";}catch(e){}</script>
 
     <link rel="stylesheet" href="css/theme.css">
     <link rel="stylesheet" href="css/style.css">
@@ -20,7 +21,7 @@
         <!-- 标题区域 -->
         <div class="index-title">
             <h1 class="rainbow-title">
-                <span>极</span><span>简</span><span>飞</span><span>行</span><span>棋</span>
+                <span>极</span><span>简</span><span>飞</span><span>行</span><span>棋<img class="santa-hat" src="assets/santa-hat.svg" alt="" aria-hidden="true"></span>
             </h1>
             <div class="game-tips">
                 <div class="tip-content" id="tipContent">游戏小贴士</div>
