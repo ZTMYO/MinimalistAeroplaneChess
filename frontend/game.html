@@ -7,6 +7,7 @@
     <title>极简飞行棋</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <script>try{document.documentElement.dataset.theme=localStorage.getItem("flyingChess.theme")==="dark"?"dark":"light";}catch(e){}</script>
+    <script>try{if(localStorage.getItem("flyingChess.assistMode")==="1")document.documentElement.dataset.assist="on";}catch(e){}</script>
 
     <link rel="stylesheet" href="css/theme.css">
     <link rel="stylesheet" href="css/style.css">
@@ -532,6 +533,12 @@
                         <div class="game-info-panel">
                             <div class="info-header">
                                 <h3 id="infoPanelTitle">游戏信息</h3>
+                                <button type="button" class="assist-toggle" id="assistModeBtn" title="醒目模式：关" aria-label="醒目模式：关" aria-pressed="false">
+                                    <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <path d="M517.3248 511.488m-123.6992 0a123.6992 123.6992 0 1 0 247.3984 0 123.6992 123.6992 0 1 0-247.3984 0Z" fill="currentColor"></path>
+                                        <path d="M83.3024 407.0912a46.08 46.08 0 0 1-43.5712-61.44A506.4704 506.4704 0 0 1 373.248 26.9824 46.08 46.08 0 1 1 399.36 115.3536a413.952 413.952 0 0 0-272.5376 260.7104 46.08 46.08 0 0 1-43.52 31.0272zM366.848 991.5904a47.2064 47.2064 0 0 1-15.36-2.5088A506.368 506.368 0 0 1 32.8704 655.36a46.08 46.08 0 1 1 88.32-26.2144 414.0544 414.0544 0 0 0 260.7616 272.8448 46.08 46.08 0 0 1-15.104 89.6zM648.2944 997.888a46.08 46.08 0 0 1-13.1072-90.2656 413.952 413.952 0 0 0 272.64-260.7616 46.08 46.08 0 1 1 87.04 30.208 506.3168 506.3168 0 0 1-333.4656 318.8736 45.2608 45.2608 0 0 1-13.1072 1.9456zM957.44 426.5984a46.08 46.08 0 0 1-44.1344-32.9728 414.0544 414.0544 0 0 0-260.7616-272.64 46.08 46.08 0 1 1 30.1568-87.04 506.368 506.368 0 0 1 318.9248 333.4656 46.08 46.08 0 0 1-31.0272 57.2928 45.2608 45.2608 0 0 1-13.1584 1.8944z" fill="currentColor"></path>
+                                    </svg>
+                                </button>
                                 <button class="panel-switch-btn" id="panelSwitchBtn" title="切换面板">
                                     <span id="panelSwitchText">聊天</span>
                                 </button>
@@ -592,6 +599,7 @@
                             <button id="showRules" class="control-btn" type="button">游戏规则</button>
                             <button id="pauseGame" class="control-btn" type="button">暂停游戏</button>
                             <button id="toggleAudio" class="control-btn" type="button">关闭音效</button>
+                            <button id="zoneModeBtn" class="control-btn" type="button" style="display: none;">开启分区操作</button>
                             <button id="toggleAITakeover" class="control-btn" type="button">开启AI托管</button>
                         </div>
                         <button id="settlementGame" class="control-btn" type="button">结算游戏</button>

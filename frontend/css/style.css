@@ -2128,6 +2128,44 @@ use[href="#checkmark"] {
     --airplane-opacity: 0;
 }
 
+html[data-assist="on"] #board-svg use[href="#chess"].chess-movable.player-1 {
+    --assist-move-color: var(--player-1-dice);
+    color: var(--player-1-dice);
+    animation: assistChessMovablePulse 0.8s ease-in-out infinite;
+}
+
+html[data-assist="on"] #board-svg use[href="#chess"].chess-movable.player-2 {
+    --assist-move-color: var(--player-2-dice);
+    color: var(--player-2-dice);
+    animation: assistChessMovablePulse 0.8s ease-in-out infinite;
+}
+
+html[data-assist="on"] #board-svg use[href="#chess"].chess-movable.player-3 {
+    --assist-move-color: var(--player-3-dice);
+    color: var(--player-3-dice);
+    animation: assistChessMovablePulse 0.8s ease-in-out infinite;
+}
+
+html[data-assist="on"] #board-svg use[href="#chess"].chess-movable.player-4 {
+    --assist-move-color: var(--player-4-dice);
+    color: var(--player-4-dice);
+    animation: assistChessMovablePulse 0.8s ease-in-out infinite;
+}
+
+html[data-assist="on"] #board-svg use[href="#chess"].chess-movable.drone-piece {
+    --assist-move-color: var(--drone-border);
+    animation: assistChessMovablePulse 0.8s ease-in-out infinite;
+}
+
+@keyframes assistChessMovablePulse {
+    0%, 100% {
+        filter: drop-shadow(0 0 0.8px var(--assist-move-color)) drop-shadow(0 1px 1px var(--shadow-3));
+    }
+    50% {
+        filter: drop-shadow(0 0 1.8px var(--assist-move-color)) drop-shadow(0 1px 1px var(--shadow-3));
+    }
+}
+
 /* 主布局容器 */
 .main-layout {
     display: flex;
@@ -8423,6 +8461,46 @@ use[href="#checkmark"] {
     height: 15px;
 }
 
+.assist-toggle {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    background: transparent;
+    border: 1.5px solid var(--border-light);
+    border-radius: var(--radius-full);
+    color: var(--text-primary);
+    opacity: 0.7;
+    transition: border-color 0.25s ease, color 0.25s ease, opacity 0.25s ease, background-color 0.25s ease;
+}
+
+.assist-toggle:hover {
+    opacity: 1;
+    border-color: var(--text-primary);
+}
+
+.assist-toggle:active {
+    transform: scale(0.95);
+}
+
+.assist-toggle svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
+.assist-toggle.is-active {
+    opacity: 1;
+    border-color: var(--text-primary);
+    background: var(--text-primary);
+    color: var(--bg-light-1);
+}
+
 /* 首页：跟页脚版本号同一号字、同一颜色，无边框 */
 .theme-toggle-footer {
     position: relative;
@@ -8608,4 +8686,562 @@ use[href="#checkmark"] {
     opacity: 0.45;
     cursor: not-allowed;
     box-shadow: none;
+}
+
+body.zone-mode {
+    --zone-board-size: min(72vh, calc(100vw - 320px));
+    --zone-side-offset: 10px;
+    --zone-controls-offset: clamp(110px, 14vh, 150px);
+}
+
+#zoneModeBtn.is-active {
+    border-color: var(--text-primary);
+    background: var(--text-primary);
+    color: var(--bg-light-1);
+}
+
+.control-buttons-grid.grid-1 #zoneModeBtn {
+    grid-column: 1 / -1;
+}
+
+body.zone-mode .main-layout {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    max-width: none;
+    padding: 0 10px 20px;
+}
+
+body.zone-mode .game-container {
+    order: 1;
+    width: 100%;
+    max-width: none;
+    padding: 12px 0 6px;
+}
+
+body.zone-mode .board-container {
+    width: 100%;
+}
+
+body.zone-mode #board-svg {
+    width: var(--zone-board-size) !important;
+    height: var(--zone-board-size) !important;
+}
+
+body.zone-mode .control-panel {
+    order: 2;
+    width: 100%;
+    max-width: none;
+    min-height: auto;
+    max-height: none;
+    padding: 6px 10px 20px;
+    justify-content: flex-start;
+    align-items: center;
+}
+
+body.zone-mode .control-panel-inner {
+    width: 100%;
+    max-width: 1100px;
+    margin: 0 auto;
+}
+
+body.zone-mode .game-control-content {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-auto-rows: 160px;
+    gap: 12px;
+    align-items: stretch;
+    padding: 0;
+}
+
+body.zone-mode .game-control-content > .game-panel-section {
+    min-height: 0;
+    margin-bottom: 0;
+}
+
+body.zone-mode .game-control-content > .game-panel-section:nth-child(2) {
+    display: flex;
+    flex-direction: column;
+}
+
+body.zone-mode .game-control-content > .game-panel-section:nth-child(2) .progress-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+body.zone-mode .game-control-content > .game-panel-section:nth-child(2) .panel-body-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+body.zone-mode .game-control-content > .game-panel-section:nth-child(2) .progress-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+}
+
+body.zone-mode .game-control-content > .game-panel-section:nth-child(3) {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+body.zone-mode .game-info-panel {
+    max-width: none;
+    min-width: 0;
+    height: auto;
+    min-height: 150px;
+    flex: 1;
+}
+
+body.zone-mode .game-control-content .control-btn {
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+body.zone-mode .control-buttons-grid.grid-1 {
+    gap: 6px;
+}
+
+body.zone-mode .player-1-info,
+body.zone-mode .player-4-info {
+    transform: rotate(180deg);
+}
+
+body.zone-mode .game-controls {
+    position: absolute;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    width: auto;
+    max-width: none;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 120;
+}
+
+body.zone-mode .players-info {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+body.zone-mode .players-info .player-info.pos-tr {
+    top: 10px;
+    right: 10px;
+}
+
+body.zone-mode .players-info .player-info.pos-br {
+    bottom: 10px;
+    right: 10px;
+}
+
+body.zone-mode .players-info .player-info.pos-bl {
+    bottom: 10px;
+    left: 10px;
+}
+
+body.zone-mode .players-info .player-info.pos-tl {
+    top: 10px;
+    left: 10px;
+}
+
+body.zone-mode .game-controls-left {
+    display: none;
+}
+
+body.zone-mode .game-controls-center {
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+body.zone-mode .game-controls-right {
+    flex: 0 0 40px;
+}
+
+body.zone-mode .game-controls .skill-icon {
+    width: 34px;
+    height: 34px;
+    padding: 3px;
+}
+
+body.zone-mode .dice-icon {
+    width: 84px;
+    height: 72px;
+    font-size: 58px;
+    margin: 0;
+    padding: 0;
+}
+
+body.zone-mode .energy-gain-text {
+    width: 84px;
+    height: 72px;
+    margin: 0;
+    font-size: 22px;
+    gap: 4px;
+}
+
+body.zone-mode .energy-gain-text svg {
+    width: 26px;
+    height: 26px;
+}
+
+body.zone-mode #teleportIcon,
+body.zone-mode #shieldIcon,
+body.zone-mode #trapModeIcon,
+body.zone-mode #freezeGunModeIcon,
+body.zone-mode #mysteryBoxIcon {
+    width: 84px;
+    height: 72px;
+    margin: 0;
+}
+
+body.zone-mode #teleportIcon svg,
+body.zone-mode #shieldIcon svg,
+body.zone-mode #trapModeIcon svg,
+body.zone-mode #freezeGunModeIcon svg,
+body.zone-mode #mysteryBoxIcon svg {
+    width: 44px;
+    height: 44px;
+}
+
+body.zone-mode .polyhedral-dice-display {
+    width: 84px;
+    height: 72px;
+    margin: 0;
+    font-size: 28px;
+}
+
+body.zone-mode .polyhedral-dice-display .reel-viewport {
+    left: 21px;
+    top: 15px;
+    width: 42px;
+    height: 42px;
+}
+
+body.zone-mode .polyhedral-dice-display .reel-strip span {
+    height: 38px;
+    line-height: 38px;
+    font-size: 30px;
+}
+
+body.zone-mode .polyhedral-dice-display .final-number {
+    font-size: 30px;
+}
+
+body.zone-mode .polyhedral-dice-display::before {
+    width: 42px;
+    height: 42px;
+    border-width: 3px;
+}
+
+body.zone-mode .loading-indicator,
+body.zone-mode .pause-indicator {
+    width: 84px;
+    height: 72px;
+    min-height: 72px;
+    margin: 0;
+    font-size: 12px;
+}
+
+body.zone-mode .loading-text,
+body.zone-mode .pause-text {
+    min-width: 0;
+    margin-bottom: 6px;
+    font-size: 11px;
+}
+
+body.zone-mode .thinking-progress-container {
+    display: none !important;
+}
+
+body.zone-mode[data-zone-player="1"] .game-controls {
+    top: var(--zone-controls-offset);
+    right: var(--zone-side-offset);
+    transform: rotate(180deg);
+}
+
+body.zone-mode[data-zone-player="4"] .game-controls {
+    top: var(--zone-controls-offset);
+    left: var(--zone-side-offset);
+    transform: rotate(180deg);
+}
+
+body.zone-mode[data-zone-player="2"] .game-controls {
+    bottom: var(--zone-controls-offset);
+    right: var(--zone-side-offset);
+}
+
+body.zone-mode[data-zone-player="3"] .game-controls {
+    bottom: var(--zone-controls-offset);
+    left: var(--zone-side-offset);
+}
+
+body.zone-mode[data-zone-player="1"] .game-controls,
+body.zone-mode[data-zone-player="3"] .game-controls {
+    flex-direction: row-reverse;
+}
+
+body.zone-mode .skill-panel {
+    width: min(340px, calc(100vw - 32px));
+    max-height: calc(100vh - var(--zone-controls-offset) - 100px);
+    bottom: calc(100% + 6px);
+    left: auto;
+    right: auto;
+}
+
+body.zone-mode .skill-panel.show {
+    display: flex;
+    flex-direction: column;
+}
+
+body.zone-mode .skill-panel-content {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+}
+
+body.zone-mode[data-zone-player="1"] .skill-panel,
+body.zone-mode[data-zone-player="3"] .skill-panel {
+    left: 0;
+}
+
+body.zone-mode[data-zone-player="2"] .skill-panel,
+body.zone-mode[data-zone-player="4"] .skill-panel {
+    right: 0;
+}
+
+body.zone-mode .dice-selection-panel {
+    bottom: calc(100% + 6px);
+    left: auto;
+    right: auto;
+}
+
+body.zone-mode[data-zone-player="1"] .dice-selection-panel,
+body.zone-mode[data-zone-player="3"] .dice-selection-panel {
+    left: 0;
+}
+
+body.zone-mode[data-zone-player="2"] .dice-selection-panel,
+body.zone-mode[data-zone-player="4"] .dice-selection-panel {
+    right: -40px;
+}
+
+@media (max-height: 560px), (max-width: 760px) and (max-height: 700px) {
+    body.zone-mode {
+        --zone-board-size: min(88vh, calc(100vw - 210px));
+        --zone-side-offset: 6px;
+        --zone-controls-offset: clamp(62px, 18vh, 96px);
+    }
+
+    body.zone-mode .player-info {
+        gap: 4px;
+    }
+
+    body.zone-mode .player-main {
+        gap: 2px;
+    }
+
+    body.zone-mode .players-info .player-info.pos-tr {
+        top: 4px;
+        right: 4px;
+    }
+
+    body.zone-mode .players-info .player-info.pos-br {
+        bottom: 4px;
+        right: 4px;
+    }
+
+    body.zone-mode .players-info .player-info.pos-bl {
+        bottom: 4px;
+        left: 4px;
+    }
+
+    body.zone-mode .players-info .player-info.pos-tl {
+        top: 4px;
+        left: 4px;
+    }
+
+    body.zone-mode .player-avatar {
+        width: 28px;
+        height: 28px;
+        border-width: 1.5px;
+    }
+
+    body.zone-mode .player-emoji {
+        width: 28px;
+        height: 28px;
+    }
+
+    body.zone-mode .player-avatar-active::after {
+        inset: -3px;
+        border-width: 1.5px;
+    }
+
+    body.zone-mode .player-name {
+        max-width: 56px;
+        font-size: 10px;
+    }
+
+    body.zone-mode .defeat-counts {
+        gap: 1px;
+    }
+
+    body.zone-mode .defeat-count {
+        width: 20px;
+        height: 13px;
+        font-size: 12px;
+    }
+
+    body.zone-mode .energy-bar-wrapper {
+        padding: 3px 0 0;
+        gap: 2px;
+    }
+
+    body.zone-mode .energy-bar-container {
+        width: 8px;
+        height: 32px;
+        border-width: 1.5px;
+    }
+
+    body.zone-mode .energy-value {
+        width: 18px;
+        font-size: 8px;
+    }
+
+    body.zone-mode .dice-icon {
+        width: 64px;
+        height: 56px;
+        font-size: 44px;
+    }
+
+    body.zone-mode .energy-gain-text {
+        width: 64px;
+        height: 56px;
+        font-size: 18px;
+    }
+
+    body.zone-mode .energy-gain-text svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    body.zone-mode #teleportIcon,
+    body.zone-mode #shieldIcon,
+    body.zone-mode #trapModeIcon,
+    body.zone-mode #freezeGunModeIcon,
+    body.zone-mode #mysteryBoxIcon {
+        width: 64px;
+        height: 56px;
+    }
+
+    body.zone-mode #teleportIcon svg,
+    body.zone-mode #shieldIcon svg,
+    body.zone-mode #trapModeIcon svg,
+    body.zone-mode #freezeGunModeIcon svg,
+    body.zone-mode #mysteryBoxIcon svg {
+        width: 34px;
+        height: 34px;
+    }
+
+    body.zone-mode .polyhedral-dice-display {
+        width: 64px;
+        height: 56px;
+        font-size: 22px;
+    }
+
+    body.zone-mode .polyhedral-dice-display .reel-viewport {
+        left: 16px;
+        top: 12px;
+        width: 32px;
+        height: 32px;
+    }
+
+    body.zone-mode .polyhedral-dice-display .reel-strip span {
+        height: 28px;
+        line-height: 28px;
+        font-size: 22px;
+    }
+
+    body.zone-mode .polyhedral-dice-display .final-number {
+        font-size: 22px;
+    }
+
+    body.zone-mode .polyhedral-dice-display::before {
+        width: 32px;
+        height: 32px;
+        border-width: 2px;
+    }
+
+    body.zone-mode .game-controls .skill-icon {
+        width: 26px;
+        height: 26px;
+        padding: 2px;
+    }
+
+    body.zone-mode .loading-indicator,
+    body.zone-mode .pause-indicator {
+        width: 64px;
+        height: 56px;
+        min-height: 56px;
+        font-size: 10px;
+    }
+
+    body.zone-mode .loading-text,
+    body.zone-mode .pause-text {
+        margin-bottom: 4px;
+        font-size: 10px;
+    }
+
+    body.zone-mode .skill-panel {
+        width: min(300px, calc(100vw - 16px));
+    }
+
+    body.zone-mode .dice-selection-panel {
+        width: 150px;
+    }
+
+    body.zone-mode .dice-selection-panel h3 {
+        font-size: 10px;
+        padding: 4px 8px;
+    }
+
+    body.zone-mode .dice-selection-container {
+        gap: 3px;
+        padding: 6px;
+    }
+
+    body.zone-mode .dice-selection-btn {
+        height: 30px;
+        font-size: 26px;
+    }
+
+    body.zone-mode .dice-selection-cancel {
+        margin: 0 6px 6px;
+        padding: 4px;
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 695px) {
+    body.zone-mode {
+        --zone-board-size: min(68vh, calc(100vw - 16px));
+        --zone-controls-offset: 96px;
+    }
+
+    body.zone-mode .game-control-content {
+        grid-template-columns: 1fr;
+    }
 }

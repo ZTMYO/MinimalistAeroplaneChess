@@ -124,6 +124,7 @@ class UIUpdater {
         }
 
         this.updatePlayerAvatarGlow();
+        this.updateZoneModeState();
         this.updateThinkingProgressBar();
         this.updateDefeatCounts();
 
@@ -416,6 +417,12 @@ class UIUpdater {
                 avatar.classList.add('player-avatar-active');
             });
         }
+    }
+
+    updateZoneModeState() {
+        if (!document.body.classList.contains('zone-mode')) return;
+        const currentPlayer = gameState.getCurrentPlayer();
+        if (currentPlayer) document.body.dataset.zonePlayer = String(currentPlayer);
     }
 
     // 更新起始区域发光效果

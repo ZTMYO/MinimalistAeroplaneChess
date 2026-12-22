@@ -18,6 +18,7 @@ import { loadLocalGame } from './replayShare.js';
 import { FlyingChessGameBase, createGameRuntime } from './gameBase.js';
 import './titlesHoverCard.js';
 import './theme.js';
+import './assistMode.js';
 
 class FlyingChessGame extends FlyingChessGameBase {
     constructor() {
@@ -212,6 +213,7 @@ class FlyingChessGame extends FlyingChessGameBase {
 
             // 12. 初始化聊天和闪电按钮显示状态
             this.initializeControlButtonsVisibility();
+            this.setupZoneModeButton();
 
             // 13. 初始化积分系统（仅在道具模式下）
             this.energyManager.init();
@@ -326,6 +328,44 @@ class FlyingChessGame extends FlyingChessGameBase {
             } else {
                 lightningBtn.style.display = 'none';
             }
+        }
+    }
+
+    setupZoneModeButton() {
+        const button = document.getElementById('zoneModeBtn');
+        if (!button) return;
+        if (button.dataset.bound !== 'true') {
+            button.dataset.bound = 'true';
+            button.addEventListener('click', () => {
+                const next = !document.body.classList.contains('zone-mode');
+                try {
+                    localStorage.setItem('flyingChess.zoneMode', next ? '1' : '0');
+                } catch (error) {}
+                this.applyZoneMode(next);
+            });
+        }
+        let saved = false;
+        try {
+            saved = localStorage.getItem('flyingChess.zoneMode') === '1';
+        } catch (error) {}
+        this.applyZoneMode(saved);
+    }
+
+    applyZoneMode(enabled) {
+        const isLocal = gameState.getIsLocalMultiplayer();
+        const on = Boolean(enabled && isLocal);
+        document.body.classList.toggle('zone-mode', on);
+        const button = document.getElementById('zoneModeBtn');
+        if (button) {
+            button.style.display = isLocal ? 'inline-block' : 'none';
+            button.textContent = on ? '关闭分区操作' : '开启分区操作';
+            button.classList.toggle('is-active', on);
+        }
+        if (on) {
+            const currentPlayer = gameState.getCurrentPlayer();
+            if (currentPlayer) document.body.dataset.zonePlayer = String(currentPlayer);
+        } else {
+            delete document.body.dataset.zonePlayer;
         }
     }
 
