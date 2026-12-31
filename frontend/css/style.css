@@ -1602,6 +1602,24 @@ body {
     background: transparent;
 }
 
+.emoji-particle-layer {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 9000;
+}
+
+.emoji-particle {
+    position: absolute;
+    line-height: 1;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    will-change: transform, opacity;
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
 .emoji-item:hover {
     background: var(--overlay-warm);
     transform: scale(1.15);

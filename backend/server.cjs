@@ -3095,6 +3095,13 @@ function spectatorDisplayName(playerId) {
   return String(playerId).replace(/^player_/, '玩家_');
 }
 
+const REACTION_EMOJIS = new Set([
+  '👋', '🙏', '👊', '😎', '🤗', '🤭',
+  '😄', '😜', '😂', '🤣', '😍', '🙂',
+  '🖕', '👍', '👎', '🥺', '🤮', '🙁',
+  '🐷', '💢', '😭', '😤', '😡', '🤬'
+]);
+
 // 处理聊天消息
 function handleChatMessage(ws, playerId, message) {
   const rawMessage = message?.message ?? '';
@@ -3140,19 +3147,23 @@ function handleChatMessage(ws, playerId, message) {
     timestamp: message?.timestamp || Date.now()
   };
 
+  const isReactionEmoji = REACTION_EMOJIS.has(String(sanitizedMessage).trim());
+
   // 在房间阶段写入房间聊天历史（保留最近50条）
-  if (target instanceof Room) {
-    target.appendRoomChatMessage({
-      playerId: chatPayload.playerId,
-      playerNumber: chatPayload.playerNumber,
-      playerName: chatPayload.playerName,
-      message: chatPayload.message,
-      timestamp: chatPayload.timestamp,
-      isSystemMessage: false
-    });
-  } else if (target instanceof GameSession) {
-    // 对局内聊天同样留一份，刷新/重连后可回放
-    target.recordChat(chatPayload);
+  if (!isReactionEmoji) {
+    if (target instanceof Room) {
+      target.appendRoomChatMessage({
+        playerId: chatPayload.playerId,
+        playerNumber: chatPayload.playerNumber,
+        playerName: chatPayload.playerName,
+        message: chatPayload.message,
+        timestamp: chatPayload.timestamp,
+        isSystemMessage: false
+      });
+    } else if (target instanceof GameSession) {
+      // 对局内聊天同样留一份，刷新/重连后可回放
+      target.recordChat(chatPayload);
+    }
   }
 
   // 广播聊天消息

@@ -10,6 +10,7 @@ import { resetTitlesViews } from './titlesGallery.js';
 import { aiTurnTrigger } from './aiTurnTrigger.js';
 import { sanitizeUserText } from './contentModeration.js';
 import { debugSetDice, debugMoveChess, debugSetEnergy } from './debugTools.js';
+import { CHAT_EMOJIS, playEmojiReaction } from './emojiReaction.js';
 import { cellOf, RING_LEN } from '../../shared/engine.mjs';
 
 class EventHandler {
@@ -1243,13 +1244,6 @@ class EventHandler {
 
     // 初始化emoji面板
     initEmojiPanel() {
-        const fontEmojis = [
-            '👋', '🙏', '👊', '😎', '🤗', '🤭',
-            '😄', '😜', '😂', '🤣', '😍', '🙂',
-            '🖕', '👍', '👎', '🥺', '🤮', '🙁',
-            '🐷', '💢', '😭', '😤', '😡', '🤬'
-        ];
-
         const emojiPanelContent = document.getElementById('emojiPanelContent');
 
         if (!emojiPanelContent) return;
@@ -1258,7 +1252,7 @@ class EventHandler {
         emojiPanelContent.innerHTML = '';
 
         // 遍历所有emoji并创建DOM元素
-        fontEmojis.forEach(emoji => {
+        CHAT_EMOJIS.forEach(emoji => {
             const emojiItem = document.createElement('div');
             emojiItem.className = 'emoji-item';
             emojiItem.textContent = emoji;
@@ -1283,22 +1277,17 @@ class EventHandler {
 
     // 处理emoji点击（仅联机模式使用）
     handleEmojiClick(emoji) {
-        console.log('发送emoji:', emoji);
-
-        // 获取当前玩家编号
         const currentPlayer = window.gameState ? window.gameState.getCurrentPlayer() : 1;
 
-        // 发送emoji消息到联机服务器
         if (window.multiplayerGameManager && window.multiplayerGameManager.isConnected) {
             window.multiplayerGameManager.sendMessage('chatMessage', {
                 message: emoji,
                 playerNumber: currentPlayer,
                 timestamp: Date.now()
             });
+        } else {
+            playEmojiReaction(currentPlayer, emoji);
         }
-
-        // 隐藏emoji面板
-        this.hideEmojiPanel();
     }
 
     // 隐藏emoji面板

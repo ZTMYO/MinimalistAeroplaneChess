@@ -21,6 +21,7 @@ import { DICE_SYMBOLS } from './utils.js';
 import { gameState } from './gameState.js';
 import { uiUpdater } from './uiUpdater.js';
 import { gameInfo } from './gameInfo.js';
+import { isReactionEmoji, playEmojiReaction } from './emojiReaction.js';
 
 // 会驱动棋子位移动画的事件，用于在动画开播时统一进度条起点
 const MOVE_EVENT_TYPES = new Set(['launch', 'walk', 'jump', 'fly', 'finish', 'beat', 'collide', 'reset', 'teleport', 'drone_walk', 'drone_own_hit', 'drone_collide', 'drone_teleport']);
@@ -1071,6 +1072,9 @@ class MultiplayerGameManager {
                 this.handleError(data);
                 break;
             case 'chatMessage':
+                if (!data.isSystemMessage && !data.isSpectatorMessage && data.playerNumber && isReactionEmoji(data.message)) {
+                    if (playEmojiReaction(data.playerNumber, data.message)) break;
+                }
                 // 调用eventHandler的showChatMessage方法显示消息
                 // 传递服务器提供的playerName而不是依赖本地playerNameManager
                 if (window.eventHandler) {
@@ -2679,6 +2683,7 @@ class MultiplayerGameManager {
             if (chatList.length) {
                 chatList.forEach(item => {
                     if (!item) return;
+                    if (!item.isSystemMessage && !item.isSpectatorMessage && isReactionEmoji(item.message)) return;
                     gameInfo.addMessage({
                         type: 'chat_message',
                         // 观战者没有席位编号，判别要看 isSpectatorMessage，否则会被当成系统消息
