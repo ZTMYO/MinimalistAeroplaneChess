@@ -1095,27 +1095,28 @@ class EventHandler {
 
             const teleportIcon = document.getElementById('teleportIcon');
             const shieldIcon = document.getElementById('shieldIcon');
+            const trapIcon = document.getElementById('trapModeIcon');
             const freezeGunIcon = document.getElementById('freezeGunModeIcon');
             const polyhedralDiceDisplay = document.getElementById('polyhedralDiceDisplay');
             const mysteryBoxIcon = document.getElementById('mysteryBoxIcon');
             const energyGainText = document.getElementById('energyGainText');
             const diceSelectionPanel = document.getElementById('diceSelectionPanel');
 
-            // 只记录并隐藏那些当前正在显示的图标
-            // 对于传送门图标，只有当前玩家激活的传送门才记录
-            const isTeleportMode = this.gameInstance && this.gameInstance.isTeleportMode;
+            // 记录并隐藏所有当前正在显示的道具图标，收起聊天后原样恢复
             if (teleportIcon && teleportIcon.style.display !== 'none' && getComputedStyle(teleportIcon).display !== 'none') {
-                // 只有在传送门模式下才记录传送门图标（表示是当前玩家激活的）
-                if (isTeleportMode) {
-                    this.hiddenSkillIcons.teleportIcon = true;
-                }
-                // 无论是否记录，都要隐藏图标
+                this.hiddenSkillIcons.teleportIcon = true;
                 teleportIcon.style.display = 'none';
             }
             if (shieldIcon && shieldIcon.style.display !== 'none' && getComputedStyle(shieldIcon).display !== 'none') {
+                this.hiddenSkillIcons.shieldIcon = true;
                 shieldIcon.style.display = 'none';
             }
+            if (trapIcon && trapIcon.style.display !== 'none' && getComputedStyle(trapIcon).display !== 'none') {
+                this.hiddenSkillIcons.trapModeIcon = true;
+                trapIcon.style.display = 'none';
+            }
             if (freezeGunIcon && freezeGunIcon.style.display !== 'none' && getComputedStyle(freezeGunIcon).display !== 'none') {
+                this.hiddenSkillIcons.freezeGunModeIcon = true;
                 freezeGunIcon.style.display = 'none';
             }
             if (polyhedralDiceDisplay && polyhedralDiceDisplay.style.display !== 'none' && getComputedStyle(polyhedralDiceDisplay).display !== 'none') {
@@ -1160,6 +1161,7 @@ class EventHandler {
             // 获取道具图标元素
             const teleportIcon = document.getElementById('teleportIcon');
             const shieldIcon = document.getElementById('shieldIcon');
+            const trapIcon = document.getElementById('trapModeIcon');
             const freezeGunIcon = document.getElementById('freezeGunModeIcon');
             const polyhedralDiceDisplay = document.getElementById('polyhedralDiceDisplay');
             const mysteryBoxIcon = document.getElementById('mysteryBoxIcon');
@@ -1172,12 +1174,23 @@ class EventHandler {
             // 恢复被隐藏的道具图标，或检查新出现的道具图标
             let hasSkillIcon = false;
 
-            // 传送门 / 护盾图标、多面骰子牌、选点面板交由 skillManager 按权威状态统一重画
+            // 传送门 / 护盾 / 陷阱 / 冰冻枪图标、多面骰子牌、选点面板交由 skillManager 按权威状态统一重画
             const skillManager = this.gameInstance && this.gameInstance.skillManager;
             skillManager?.refreshItemVisuals?.();
-            [teleportIcon, shieldIcon, freezeGunIcon, polyhedralDiceDisplay, diceSelectionPanel].forEach((element) => {
-                if (!element) return;
+            [
+                ['teleportIcon', teleportIcon],
+                ['shieldIcon', shieldIcon],
+                ['trapModeIcon', trapIcon],
+                ['freezeGunModeIcon', freezeGunIcon],
+                ['polyhedralDiceDisplay', polyhedralDiceDisplay],
+                ['diceSelectionPanel', diceSelectionPanel]
+            ].forEach(([key, element]) => {
+                if (!element || !element.isConnected) return;
                 delete element.dataset.shouldShow;
+                // 权威状态尚未同步时，按打开聊天前的记录兜底还原
+                if (this.hiddenSkillIcons[key] && element.style.display === 'none') {
+                    element.style.display = key === 'diceSelectionPanel' ? 'block' : 'flex';
+                }
                 if (window.getComputedStyle(element).display !== 'none') hasSkillIcon = true;
             });
 

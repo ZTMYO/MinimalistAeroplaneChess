@@ -1329,6 +1329,8 @@ class GameState {
         const centerUIElements = [
             'polyhedralDiceDisplay',
             'teleportIcon',
+            'shieldIcon',
+            'trapModeIcon',
             'freezeGunModeIcon',
             'mysteryBoxIcon',
             'diceSelectionPanel'
@@ -1372,6 +1374,8 @@ class GameState {
         const centerUIElements = [
             'polyhedralDiceDisplay',
             'teleportIcon',
+            'shieldIcon',
+            'trapModeIcon',
             'freezeGunModeIcon',
             'mysteryBoxIcon',
             'diceSelectionPanel'
